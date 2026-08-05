@@ -1,0 +1,2068 @@
+/*
+ * Patcherly Connector — admin UI styles.
+ *
+ * Brand palette mirrors the Patcherly emerald accent from
+ * public/assets/css/styles.css. All selectors are prefixed `patcherly-`
+ * (or scoped to `.patcherly-wrap`) so nothing leaks into wp-admin chrome
+ * or other plugins.
+ *
+ * a11y: focus rings stay on (no `outline:none` shortcuts), motion is
+ * gated by `prefers-reduced-motion`, the step list is `aria-live="polite"`
+ * on the PHP side so screen readers announce step transitions.
+ */
+
+.patcherly-wrap {
+  --pcx-emerald: #34d399;
+  --pcx-emerald-deep: #059669;
+  --pcx-emerald-soft: #6ee7b7;
+  --pcx-emerald-veil: rgba(52, 211, 153, 0.08);
+  --pcx-emerald-edge: rgba(5, 150, 105, 0.18);
+  --pcx-muted: #6b7280;
+  --pcx-card-bg: #ffffff;
+  --pcx-card-border: #d0d7de;
+  --pcx-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+/* ── Generic card ──────────────────────────────────────────────────────── */
+.patcherly-wrap .patcherly-card {
+  background: var(--pcx-card-bg);
+  border: 1px solid var(--pcx-card-border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: var(--pcx-card-shadow);
+  margin: 16px 0;
+}
+.patcherly-wrap .patcherly-card h2,
+.patcherly-wrap .patcherly-card h3 { margin-top: 0; margin-bottom: 10px; }
+
+.patcherly-muted { color: var(--pcx-muted); }
+.patcherly-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.patcherly-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.patcherly-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.patcherly-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.patcherly-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.patcherly-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; line-height: 18px; border: 1px solid var(--pcx-card-border); background: #f6f8fa; color: #24292f; }
+.patcherly-badge.success { border-color: #2da44e; background: #dafbe1; color: #1a7f37; }
+.patcherly-badge.warn { border-color: #bf8700; background: #fff8c5; color: #7a4d00; }
+.patcherly-badge.danger { border-color: #f85149; background: #ffebe9; color: #9a1c1a; }
+
+.patcherly-kv { display: flex; flex-direction: column; gap: 2px; }
+.patcherly-kv .k { font-weight: 600; font-size: 13px; color: #444; }
+.patcherly-kv .v { font-size: 13px; color: #111; }
+
+/* ── Hero card ─────────────────────────────────────────────────────────── */
+.patcherly-wrap .patcherly-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 28px 28px 24px;
+  border-color: var(--pcx-emerald-edge);
+  background:
+    radial-gradient(900px 220px at -10% -10%, var(--pcx-emerald-veil), transparent 60%),
+    radial-gradient(700px 240px at 110% 0%, rgba(52, 211, 153, 0.10), transparent 65%),
+    var(--pcx-card-bg);
+}
+.patcherly-hero__brand {
+  margin-bottom: 16px;
+}
+.patcherly-hero__logo {
+  display: block;
+  height: 40px;
+  width: auto;
+  max-width: 240px;
+}
+.patcherly-hero__title {
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 0 0 6px;
+  color: #0f172a;
+}
+.patcherly-hero__subtitle {
+  font-size: 14px;
+  color: var(--pcx-muted);
+  margin: 0 0 14px;
+  max-width: 720px;
+}
+.patcherly-hero__actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+/* Emerald skin for the primary OAuth connect button. We keep WP's
+   `.button-primary` semantics so the focus ring stays as the WP admin
+   theme expects. */
+.patcherly-wrap #patcherly-btn-connect-oauth.button-primary {
+  background: linear-gradient(135deg, var(--pcx-emerald), var(--pcx-emerald-deep));
+  border-color: var(--pcx-emerald-deep);
+  box-shadow: 0 1px 0 rgba(5, 150, 105, 0.25), 0 2px 6px rgba(5, 150, 105, 0.20);
+  color: #fff;
+  text-shadow: none;
+  padding: 6px 18px;
+  height: auto;
+  min-height: 34px;
+  font-weight: 600;
+}
+.patcherly-wrap #patcherly-btn-connect-oauth.button-primary:hover,
+.patcherly-wrap #patcherly-btn-connect-oauth.button-primary:focus {
+  background: linear-gradient(135deg, var(--pcx-emerald-deep), #047857);
+  border-color: #047857;
+  color: #fff;
+}
+.patcherly-wrap #patcherly-btn-disconnect-oauth { background: #fff; }
+
+/* ── Step indicator (OAuth pairing progress) ───────────────────────────── */
+.patcherly-steps {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 14px 16px;
+  background: rgba(15, 23, 42, 0.03);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 10px;
+  counter-reset: pcx-step;
+}
+.patcherly-steps[hidden] { display: none; }
+.patcherly-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 14px;
+  color: #1f2937;
+  counter-increment: pcx-step;
+}
+.patcherly-steps li + li {
+  border-top: 1px dashed rgba(15, 23, 42, 0.08);
+  margin-top: 4px;
+  padding-top: 10px;
+}
+.patcherly-step__dot {
+  flex: 0 0 24px;
+  height: 24px;
+  width: 24px;
+  border-radius: 50%;
+  background: #e5e7eb;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: background-color .25s ease, color .25s ease, transform .25s ease;
+}
+.patcherly-step__dot::before { content: counter(pcx-step); }
+.patcherly-steps li > div {
+  /* The JS wraps label + detail in a plain <div>. Force a vertical
+     stack so the detail never appears glued to the label. */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.patcherly-step__label { display: block; font-weight: 600; }
+/* Step response wrapper. Pre-v1.49.13 this was just a plain `<span>` of
+   muted text under the label, which made the response visually melt
+   into the step title (e.g. "Contacting the Patcherly APIConnected to
+   https://apidev.patcherly.com" with no separation). The is-running /
+   is-success / is-error variants below promote the response to a
+   bordered banner that matches the Diagnostics result palette, so the
+   pairing flow shares one visual language with the rest of the page. */
+.patcherly-step__detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--pcx-muted);
+  font-weight: 400;
+  word-break: break-word;
+  white-space: normal;
+}
+.patcherly-step__detail:empty { display: none; }
+/* Running: blue/info bordered box -- mirrors `.patcherly-diagnostic-result.is-info`. */
+.patcherly-steps li.is-running .patcherly-step__detail:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-left: 4px solid #2563eb;
+  border-radius: 6px;
+  color: #1e3a8a;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+/* Success: green bordered box -- mirrors `.patcherly-diagnostic-result.is-ok`. */
+.patcherly-steps li.is-success .patcherly-step__detail:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-left: 4px solid #059669;
+  border-radius: 6px;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+/* Errored-step message: red bordered alert box. */
+.patcherly-steps li.is-error .patcherly-step__detail {
+  display: block;
+  margin-top: 8px;
+  padding: 10px 14px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #b91c1c;
+  border-radius: 6px;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.patcherly-steps li.is-running .patcherly-step__dot {
+  background: var(--pcx-emerald-veil);
+  color: var(--pcx-emerald-deep);
+  box-shadow: 0 0 0 2px var(--pcx-emerald-soft) inset;
+  animation: pcx-pulse 1.4s ease-in-out infinite;
+}
+.patcherly-steps li.is-success .patcherly-step__dot {
+  background: var(--pcx-emerald-deep);
+  color: #fff;
+}
+.patcherly-steps li.is-success .patcherly-step__dot::before { content: "\2713"; /* ✓ */ }
+.patcherly-steps li.is-error .patcherly-step__dot {
+  background: #fee2e2;
+  color: #b91c1c;
+  box-shadow: 0 0 0 2px #fca5a5 inset;
+}
+.patcherly-steps li.is-error .patcherly-step__dot::before { content: "!"; }
+
+@keyframes pcx-pulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-step__dot { animation: none !important; transition: none !important; }
+}
+/* Approve-step inline CTA (Open at + user_code).
+   Rendered by patcherly-settings.js into the approve LI when the device-code
+   response arrives so the user has the verification link + code in one place
+   instead of in a separate device-flow box. */
+.patcherly-step__cta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  padding-left: 36px;
+}
+.patcherly-step__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.15em;
+  letter-spacing: 2px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: #0f172a;
+}
+/* Big device-code block for the "Requesting a one-time pairing code"
+   step. Pre-v1.49.13 the code was shown as plain "Code: KCGB-6DF4"
+   inline text -- easy to miss, hard to read at the dashboard distance,
+   no way to copy. The new block renders a prominent monospace pill
+   plus a one-click copy button, both inside the success-banner so the
+   code stays grouped with the response. */
+.patcherly-step__device-code-block {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 4px 0;
+}
+.patcherly-step__device-code-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #065f46;
+}
+.patcherly-step__device-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  background: #ffffff;
+  border: 1px solid #a7f3d0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  color: #064e3b;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.patcherly-step__copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #a7f3d0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #047857;
+  cursor: pointer;
+  line-height: 1;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.patcherly-step__copy-btn:hover,
+.patcherly-step__copy-btn:focus {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  outline: none;
+}
+.patcherly-step__copy-btn.is-copied {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+.patcherly-step__copy-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+}
+/* Inline action link appended under the contact-step error block when the
+   API rejects pairing because the site isn't a registered Patcherly Target
+   (target_not_registered / invalid_client / unauthorized_client). The link
+   inherits the alert-box's red palette so it reads as part of the same
+   message — bold + underlined so it's obvious it's clickable, with a
+   darker hover state. */
+.patcherly-steps li.is-error .patcherly-step__detail-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: #b91c1c;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.patcherly-steps li.is-error .patcherly-step__detail-link:hover,
+.patcherly-steps li.is-error .patcherly-step__detail-link:focus {
+  color: #7f1d1d;
+  text-decoration-thickness: 2px;
+}
+
+/* ── Errors page expandable error cell ─────────────────────────────── */
+/* Default: clamp to three lines so a long stack trace does not push the
+   actions column off-screen. Operators click the cell (or focus + Enter)
+   to reveal the full text inline, or open the error modal for copy-friendly view. */
+.patcherly-errors-table .patcherly-msg-cell { max-width: none; }
+.patcherly-wrap .patcherly-errors-table td[data-col="message"].patcherly-errors-msg-cell {
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.patcherly-wrap .patcherly-errors-table .patcherly-msg {
+  font-size: 12px;
+}
+.patcherly-wrap .patcherly-errors-table .patcherly-status-badge {
+  font-size: 11px;
+  padding: 0 6px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="message"],
+.patcherly-wrap .patcherly-errors-table td[data-col="message"] {
+  width: 42%;
+  min-width: 12rem;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+}
+.patcherly-msg-cell { width: 100%; }
+.patcherly-msg {
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: #1f2937;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.patcherly-msg .patcherly-msg__text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.patcherly-msg .patcherly-msg__hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #6b7280;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.patcherly-msg.is-expanded .patcherly-msg__text {
+  display: block;
+  white-space: pre-wrap;
+}
+.patcherly-msg.is-expanded .patcherly-msg__hint {
+  display: none;
+}
+.patcherly-msg:focus-visible {
+  outline: 2px solid var(--pcx-emerald-deep, #047857);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Errors list table (full-width, no stacked header letters) ─────────
+   WP's `widefat fixed` uses table-layout:fixed which squeezes <th> text
+   into one-character columns when translated labels are longer than the
+   inline pixel widths (e.g. it_IT "Gravità"). Auto layout + nowrap
+   headers lets the table span the admin content area cleanly.
+*/
+.patcherly-wrap .patcherly-errors-list {
+  width: 100%;
+  max-width: none;
+  background: #fff;
+  border: 1px solid #ccd0d4;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+.patcherly-errors-list .patcherly-errors-table,
+.patcherly-wrap .patcherly-errors-table {
+  width: 100%;
+  margin: 0;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+.patcherly-wrap .patcherly-errors-table th,
+.patcherly-wrap .patcherly-errors-table td {
+  vertical-align: top;
+}
+.patcherly-errors-list .patcherly-errors-table thead th,
+.patcherly-wrap .patcherly-errors-table thead th {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-weight: 600;
+}
+.patcherly-wrap .patcherly-errors-table__cb {
+  width: 2rem;
+  min-width: 2rem;
+  max-width: 2rem;
+}
+.patcherly-wrap .patcherly-errors-table .patcherly-col-cb {
+  width: 2rem;
+  min-width: 2rem;
+  max-width: 2rem;
+  padding-left: 8px;
+  padding-right: 4px;
+  vertical-align: middle;
+}
+.patcherly-wrap .patcherly-errors-table .patcherly-col-cb input[type="checkbox"] {
+  margin: 0;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="created"] {
+  min-width: 9.5rem;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="severity"] {
+  min-width: 5.5rem;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="status"] {
+  min-width: 7rem;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="language"] {
+  min-width: 6.5rem;
+  width: 9%;
+}
+.patcherly-wrap .patcherly-errors-table th[data-col="message"] {
+  white-space: normal;
+}
+.patcherly-wrap .patcherly-errors-table__actions,
+.patcherly-wrap .patcherly-errors-table td.patcherly-row-actions {
+  width: 11rem;
+  min-width: 11rem;
+  max-width: 11rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Path-rule excluded rows — fade data cells; action icons stay full strength. */
+.patcherly-wrap .patcherly-errors-table tr.patcherly-errors-row--excluded > td:not(.patcherly-row-actions) {
+  opacity: 0.58;
+}
+
+/* Errors table pagination (WP tablenav + rows-per-page on the right). */
+.patcherly-errors-tablenav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid #e5e7eb;
+}
+.patcherly-errors-tablenav__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.patcherly-errors-tablenav .displaying-num {
+  font-size: 12px;
+  color: #6b7280;
+}
+.patcherly-pagination-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.patcherly-pagination-links .button {
+  min-height: 28px;
+  line-height: 1.2;
+  padding: 2px 8px;
+}
+.patcherly-page-status {
+  display: inline-block;
+  min-width: 7rem;
+  text-align: center;
+  font-size: 12px;
+  color: #374151;
+  padding: 0 4px;
+}
+.patcherly-errors-tablenav__limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12px;
+  color: #374151;
+}
+.patcherly-errors-tablenav__limit select {
+  min-width: 4.5rem;
+}
+
+.patcherly-row-actions { width: auto; white-space: nowrap; text-align: right; }
+.patcherly-row-actions .button-link {
+  margin-right: 8px;
+  font-size: 12px;
+}
+.patcherly-row-actions .patcherly-warning-link { color: #b45309; }
+.patcherly-row-actions .patcherly-danger-link  { color: #b91c1c; }
+.patcherly-row-actions .patcherly-action-failed {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* ── Transient action toast (success/failure) ───────────────────────────
+   Bottom-right stack for outcomes where the triggering control is removed
+   on success (e.g. delete removes its row). Wrapper carries aria-live. */
+.patcherly-toast-wrap {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 100001;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+  pointer-events: none;
+}
+.patcherly-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.patcherly-toast__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.patcherly-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.patcherly-toast--success { background: #059669; }
+.patcherly-toast--error   { background: #b91c1c; }
+.patcherly-toast--warning { background: #d97706; }
+.patcherly-toast--info    { background: #2563eb; }
+.patcherly-edge-rescue-notice p {
+  margin: 0;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-toast {
+    transition: none;
+    transform: none;
+  }
+}
+.patcherly-row-busy {
+  display: inline-block;
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--pcx-muted, #6b7280);
+  animation: pcx-pulse 1.4s ease-in-out infinite;
+}
+
+/* ── Row action icon buttons ────────────────────────────────────────────
+   Mirrors `ActionIcon` in the React dashboard
+   (dashboard-next/.../errors/page.tsx): a 28px square, transparent until
+   hover, coloured by lifecycle role rather than by raw status. The
+   colour variants line up with the dashboard's variant prop so the
+   muscle memory transfers from app.patcherly.com to wp-admin.
+       info    → blue (preview / restore / analyze)
+       accent  → emerald (analyze, "AI")
+       success → green (accept / approve / apply)
+       warning → orange (reject-patch / ignore / rollback)
+       danger  → red (delete)
+       waiting-* / loading → stage tint + spin/pulse (apply green, rollback amber, AI sky)
+       muted   → grey (history, fallback)
+   The `is-busy` class drops the hover affordance and spins the loader
+   icon for in-flight states (applying / rolling_back / pending_analysis).
+   The buttons live inside a `__buttons` flex wrapper so the parent
+   `<td>` keeps its native table-cell behaviour (display: inline-flex on
+   a td breaks column widths in some browsers).
+*/
+.patcherly-row-actions__buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.patcherly-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  color: #6b7280;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.patcherly-icon-btn:focus-visible {
+  outline: 2px solid var(--pcx-emerald-deep, #047857);
+  outline-offset: 1px;
+}
+.patcherly-icon-btn[disabled] { opacity: 0.4; cursor: not-allowed; }
+.patcherly-icon-btn svg { display: block; pointer-events: none; }
+.patcherly-icon-btn.is-busy {
+  pointer-events: none;
+  background: transparent;
+}
+.patcherly-icon-btn.is-busy svg {
+  animation: pcx-spin 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-icon-btn.is-busy svg { animation: none; }
+}
+@keyframes pcx-spin { to { transform: rotate(360deg); } }
+
+.patcherly-icon-btn--info     { color: #2563eb; }
+.patcherly-icon-btn--ai      { color: #38bdf8; }
+.patcherly-icon-btn--accent   { color: #047857; }
+.patcherly-icon-btn--success  { color: #16a34a; }
+.patcherly-icon-btn--warning  { color: #b45309; }
+.patcherly-icon-btn--danger   { color: #b91c1c; }
+.patcherly-icon-btn--muted    { color: #6b7280; }
+.patcherly-icon-btn--neutral  { color: #1f2937; }
+
+.patcherly-icon-btn--info:hover     { background: #dbeafe; border-color: #bfdbfe; }
+.patcherly-icon-btn--ai:hover       { background: #e0f2fe; border-color: #7dd3fc; }
+.patcherly-icon-btn--accent:hover   { background: #d1fae5; border-color: #6ee7b7; }
+.patcherly-icon-btn--success:hover  { background: #dcfce7; border-color: #86efac; }
+.patcherly-icon-btn--warning:hover  { background: #ffedd5; border-color: #fdba74; }
+.patcherly-icon-btn--danger:hover   { background: #fee2e2; border-color: #fca5a5; }
+.patcherly-icon-btn--muted:hover    { background: #e5e7eb; border-color: #d1d5db; }
+.patcherly-icon-btn--neutral:hover  { background: #f3f4f6; border-color: #e5e7eb; }
+
+/* Waiting row actions — stage-colored icon + pulse, no fill (mirrors dashboard). */
+@keyframes pcx-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.patcherly-icon-btn--waiting-success,
+.patcherly-icon-btn--loading {
+  background: transparent;
+  color: #16a34a;
+  pointer-events: none;
+}
+.patcherly-icon-btn--waiting-warning {
+  background: transparent;
+  color: #b45309;
+  pointer-events: none;
+}
+.patcherly-icon-btn--waiting-ai {
+  background: transparent;
+  color: #0369a1;
+  pointer-events: none;
+}
+.patcherly-icon-btn--waiting-success svg,
+.patcherly-icon-btn--loading svg {
+  color: #16a34a;
+}
+.patcherly-icon-btn--waiting-warning svg {
+  color: #b45309;
+}
+.patcherly-icon-btn--waiting-ai svg {
+  color: #0369a1;
+}
+/* Ongoing icons pulse (Waiting for connector, In progress, busy loaders). */
+.patcherly-icon-btn--waiting-success.is-busy svg,
+.patcherly-icon-btn--waiting-warning.is-busy svg,
+.patcherly-icon-btn--waiting-ai.is-busy svg,
+.patcherly-icon-btn--loading.is-busy svg,
+.patcherly-icon-btn--waiting-pulse svg,
+.patcherly-icon-btn--loading-pulse svg {
+  animation: pcx-pulse 2s ease-in-out infinite;
+}
+.patcherly-icon-btn--static {
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-icon-btn--waiting-success.is-busy svg,
+  .patcherly-icon-btn--waiting-warning.is-busy svg,
+  .patcherly-icon-btn--waiting-ai.is-busy svg,
+  .patcherly-icon-btn--loading.is-busy svg,
+  .patcherly-icon-btn--waiting-pulse svg,
+  .patcherly-icon-btn--loading-pulse svg {
+    animation: none;
+  }
+}
+
+/* Row-action icon legend (Errors + Demo footers) — 4-column grid, equal row heights. */
+.patcherly-actions-legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px 16px;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid #e5e7eb;
+  font-size: 11px;
+  color: #6b7280;
+}
+.patcherly-actions-legend__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+.patcherly-actions-legend__item .patcherly-icon-btn {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  pointer-events: none;
+  cursor: default;
+}
+.patcherly-actions-legend__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.patcherly-actions-legend__label {
+  color: #374151;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.3;
+}
+.patcherly-actions-legend__desc {
+  color: #6b7280;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.35;
+  flex: 1;
+}
+.patcherly-legend-help {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  padding: 0;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.patcherly-legend-help a {
+  color: #6b7280;
+  text-decoration: none;
+}
+.patcherly-legend-help a:hover {
+  color: #047857;
+  text-decoration: underline;
+}
+.patcherly-status-legend-wrap .patcherly-legend-help {
+  display: block;
+  margin-top: 10px;
+}
+@media (max-width: 782px) {
+  .patcherly-actions-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Status-badge legend (Errors + Demo footers) — below action icons. */
+.patcherly-status-legend-wrap {
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid #e5e7eb;
+  font-size: 11px;
+  color: #6b7280;
+}
+.patcherly-status-legend__title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+}
+.patcherly-status-legend__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px 16px;
+}
+.patcherly-status-legend__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+}
+.patcherly-status-legend__item .patcherly-status-badge {
+  flex-shrink: 0;
+  margin-top: 1px;
+  pointer-events: none;
+  cursor: default;
+  font-size: 10px;
+  padding: 0 5px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.patcherly-status-legend__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.patcherly-status-legend__desc {
+  color: #6b7280;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.35;
+  flex: 1;
+}
+@media (max-width: 782px) {
+  .patcherly-status-legend__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Severity badges (Errors + Demo tables) */
+.patcherly-severity-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: lowercase;
+  line-height: 1.4;
+}
+.patcherly-severity-badge--critical,
+.patcherly-severity-badge--error,
+.patcherly-severity-badge--high { background: #fee2e2; color: #b91c1c; }
+.patcherly-severity-badge--warning,
+.patcherly-severity-badge--medium { background: #ffedd5; color: #b45309; }
+.patcherly-severity-badge--info,
+.patcherly-severity-badge--low { background: #e0e7ff; color: #3730a3; }
+.patcherly-severity-badge--neutral { background: #f3f4f6; color: #6b7280; }
+
+/* Full-error read-only modal (Errors page) */
+.patcherly-error-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.patcherly-error-modal[hidden] { display: none !important; }
+.patcherly-error-modal__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+}
+.patcherly-error-modal__panel {
+  position: relative;
+  z-index: 1;
+  width: min(920px, 100%);
+  max-height: min(80vh, 720px);
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+}
+.patcherly-error-modal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.patcherly-error-modal__head h3 { margin: 0; font-size: 15px; }
+.patcherly-error-modal__body {
+  padding: 16px;
+  overflow: auto;
+}
+.patcherly-error-modal__body pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #1f2937;
+}
+
+/* ── Columns manager dropdown ──────────────────────────────────────────
+   Every column except Actions is
+   togglable, defaults are read from a `PATCHERLY_COLUMNS_DEFAULT` JSON
+   blob the JS owns, and per-user preferences are persisted in
+   localStorage (Errors page) or sessionStorage (Demo page — must stay
+   self-contained per tests/test-demo-self-contained.php).
+*/
+.patcherly-columns-wrap { position: relative; display: inline-block; }
+.patcherly-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.patcherly-filters-toggle,
+.patcherly-columns-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.patcherly-filters-toggle.is-open {
+  background: #f0f0f1;
+  border-color: #8c8f94;
+}
+.patcherly-filters-panel {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 12px 0;
+  padding: 12px 14px;
+  background: #f6f7f7;
+  border: 1px solid #dcdcde;
+  border-radius: 4px;
+}
+.patcherly-filters-panel[hidden] { display: none; }
+.patcherly-filters-panel__msg {
+  margin-left: 6px;
+  color: #646970;
+  font-size: 13px;
+}
+.patcherly-filters-active-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: #646970;
+}
+.patcherly-columns-menu {
+  position: absolute;
+  z-index: 200;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  min-width: 200px;
+  padding: 8px 0;
+  background: #fff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+.patcherly-columns-menu[hidden] { display: none; }
+.patcherly-columns-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.patcherly-columns-menu__item:hover { background: #f3f4f6; }
+.patcherly-columns-menu__item input[type="checkbox"] { margin: 0; }
+.patcherly-columns-menu__sep {
+  margin: 6px 0;
+  border-top: 1px solid #e5e7eb;
+}
+.patcherly-columns-menu__actions {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 4px;
+}
+.patcherly-columns-menu__actions .button-link { font-size: 12px; padding: 0; }
+
+/* ── Preview Fix modal ─────────────────────────────────────────────────── */
+.patcherly-fix-modal[hidden] { display: none; }
+.patcherly-fix-modal {
+  position: fixed; inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.patcherly-fix-modal__backdrop {
+  position: absolute; inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+}
+.patcherly-fix-modal__panel {
+  position: relative;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  width: min(820px, 92vw);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+}
+.patcherly-fix-modal__head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+}
+.patcherly-fix-modal__head h3 { margin: 0; font-size: 15px; }
+.patcherly-fix-modal__body {
+  padding: 14px 18px;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+.patcherly-fix-modal__status {
+  margin: 0;
+  color: var(--pcx-muted, #6b7280);
+  font-size: 13px;
+}
+.patcherly-fix-modal__diff {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: #0f172a;
+  color: #f8fafc;
+  padding: 14px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 70vh;
+  overflow: auto;
+}
+/* Coloured unified-diff renderer (mirrors dashboard DiffBlock). */
+.patcherly-fix-modal__diff--colored > div { white-space: pre-wrap; word-break: break-word; }
+
+.patcherly-reject-modal__lead,
+.patcherly-reject-modal__sublead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--pcx-muted, #6b7280);
+}
+.patcherly-reject-modal__step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.patcherly-reject-modal__choice {
+  min-width: 260px;
+  text-align: left;
+}
+.patcherly-reject-modal__back {
+  margin-top: 4px;
+  padding-left: 0;
+}
+.patcherly-diff__add  { color: #86efac; background: rgba(34, 197, 94, 0.14); }
+.patcherly-diff__del  { color: #fca5a5; background: rgba(239, 68, 68, 0.14); }
+.patcherly-diff__meta { color: #94a3b8; }
+.patcherly-diff__ctx  { color: #e2e8f0; }
+
+/* Fix-preview sections: meta row, AI comment, files, patch memory. */
+.patcherly-fix-meta {
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  margin: 0 0 12px 0; font-size: 13px;
+}
+.patcherly-fix-meta__label { color: var(--pcx-muted, #6b7280); margin-right: 4px; }
+.patcherly-conf {
+  display: inline-block; padding: 1px 8px; border-radius: 999px;
+  font-weight: 600; font-size: 12px;
+}
+.patcherly-conf--high   { color: #15803d; background: rgba(34, 197, 94, 0.16); }
+.patcherly-conf--medium { color: #b45309; background: rgba(217, 153, 34, 0.16); }
+.patcherly-conf--low    { color: #b91c1c; background: rgba(239, 68, 68, 0.16); }
+.patcherly-fix-section { margin: 0 0 14px 0; }
+.patcherly-fix-section:last-child { margin-bottom: 0; }
+.patcherly-fix-section__head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-bottom: 4px;
+}
+.patcherly-fix-section__label {
+  margin: 0 0 4px 0; font-size: 12px; font-weight: 600;
+  color: var(--pcx-muted, #6b7280);
+}
+.patcherly-fix-section__head .patcherly-fix-section__label { margin-bottom: 0; }
+.patcherly-fix-section__meta { font-size: 12px; color: var(--pcx-muted, #6b7280); }
+.patcherly-fix-comment {
+  margin: 0; font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+  background: #f8fafc; border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px; padding: 10px 12px;
+}
+.patcherly-fix-files {
+  list-style: none; margin: 0 0 8px 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.patcherly-fix-files li {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px; background: #eef2f7; border-radius: 6px; padding: 1px 8px;
+  word-break: break-all;
+}
+.patcherly-fix-memory {
+  font-size: 12.5px; border-radius: 8px; padding: 10px 12px;
+  background: rgba(217, 153, 34, 0.08);
+  border: 1px solid rgba(217, 153, 34, 0.35);
+}
+.patcherly-fix-memory p { margin: 0 0 6px 0; }
+.patcherly-fix-memory dl {
+  margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px;
+}
+.patcherly-fix-memory dt { color: var(--pcx-muted, #6b7280); }
+.patcherly-fix-memory dd { margin: 0; word-break: break-word; }
+.patcherly-prior-error-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+  padding: 0;
+  height: auto;
+  line-height: 1.4;
+}
+@keyframes patcherly-error-row-focus-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 0 transparent; background-color: transparent; }
+  40%, 60% {
+    box-shadow: inset 0 0 0 2px var(--pcx-accent, #34d399);
+    background-color: rgba(52, 211, 153, 0.12);
+  }
+}
+.patcherly-error-row-focus-pulse td {
+  animation: patcherly-error-row-focus-pulse 1s ease-in-out 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-error-row-focus-pulse td {
+    animation: none;
+    box-shadow: inset 0 0 0 2px var(--pcx-accent, #34d399);
+  }
+}
+
+/* ── Diagnostics card ─────────────────────────────────────────────────
+   One diagnostic per row, stacked vertically: hint → button → result.
+   The result panel only renders its alert chrome (icon, coloured banner)
+   when the JS populates it; empty panels stay `hidden` at rest.
+*/
+.patcherly-diagnostics .patcherly-diagnostics__lead {
+  margin: 0 0 12px 0;
+}
+.patcherly-diagnostic-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+.patcherly-diagnostic-row:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
+}
+.patcherly-diagnostic-row__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--pcx-muted, #6b7280);
+  line-height: 1.45;
+}
+.patcherly-diagnostic-row__action {
+  margin: 0;
+}
+.patcherly-diagnostic-row__action .button { min-width: 180px; }
+
+/* ── Connector Status section (nested inside Diagnostics) ─────────────────
+   The Status panel used to live in its own `.patcherly-card`, which visually
+   duplicated the Diagnostics card. v1.49.0 nests it inside `.patcherly-diagnostics`
+   as the final section — same "what's the state of this site?" intent as the
+   other rows, just rendered as a table instead of a button + result block. */
+.patcherly-diagnostics .patcherly-status-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+}
+.patcherly-diagnostics .patcherly-status-section h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2937;
+  margin: 0 0 10px 0;
+}
+.patcherly-diagnostics .patcherly-status-section .widefat {
+  border: 1px solid var(--pcx-card-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.patcherly-diagnostics .patcherly-status-section .widefat td {
+  vertical-align: middle;
+}
+
+/* Result banner — coloured alert box with a left accent and an icon prefix. */
+.patcherly-diagnostic-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: 640px;
+  padding: 10px 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: #f8fafc;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1f2937;
+}
+.patcherly-diagnostic-result[hidden] { display: none; }
+.patcherly-diagnostic-result::before {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.patcherly-diagnostic-result.is-info {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  border-left-color: #3b82f6;
+  color: #1e3a8a;
+}
+.patcherly-diagnostic-result.is-info::before { content: "ℹ"; color: #2563eb; }
+.patcherly-diagnostic-result.is-ok {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  border-left-color: #10b981;
+  color: #065f46;
+}
+.patcherly-diagnostic-result.is-ok::before { content: "✓"; color: #059669; }
+.patcherly-diagnostic-result.is-fail {
+  background: #fef2f2;
+  border-color: #fecaca;
+  border-left-color: #ef4444;
+  color: #991b1b;
+}
+.patcherly-diagnostic-result.is-fail::before { content: "✕"; color: #dc2626; }
+.patcherly-diagnostic-result__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.patcherly-diagnostic-result__line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.patcherly-diagnostic-result__contact {
+  font-weight: 600;
+  text-decoration: none;
+  color: inherit;
+  border-bottom: 1px solid currentColor;
+  align-self: flex-start;
+}
+.patcherly-diagnostic-result__contact:hover,
+.patcherly-diagnostic-result__contact:focus {
+  text-decoration: none;
+  opacity: 0.85;
+}
+.patcherly-diagnostic-result__code {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 8px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow-x: auto;
+  max-height: 360px;
+  min-width: 0;
+}
+/* Code-mode results host a <pre> (Debug Endpoints JSON dump). The flex icon
+   would push the <pre> off-center; render those alerts as a block so the
+   <pre> can take the full width and scroll horizontally. */
+.patcherly-diagnostic-result.patcherly-diagnostic-result--code {
+  display: block;
+}
+.patcherly-diagnostic-result.patcherly-diagnostic-result--code::before {
+  content: none;
+}
+
+/* ── Context Sharing row in Connector Status ────────────────────────────
+   Server-rendered colour-coded badge + always-visible deep-link to the
+   Advanced settings radio. The link itself stays visible regardless of
+   the current consent value (including "Not set") so the operator never
+   loses access to the radio after they dismiss the post-pairing banner.
+*/
+.patcherly-context-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  border: 1px solid transparent;
+}
+.patcherly-context-badge--full    { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+.patcherly-context-badge--minimal { background: #eff6ff; color: #1e3a8a; border-color: #bfdbfe; }
+.patcherly-context-badge--off     { background: #f3f4f6; color: #374151; border-color: #d1d5db; }
+.patcherly-context-badge--pending { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.patcherly-context-link {
+  margin-left: 8px;
+  font-size: 12px;
+  text-decoration: none;
+}
+.patcherly-context-link:hover { text-decoration: underline; }
+
+/* Collapsed site-context snapshot card (last box on Settings page). */
+.patcherly-wrap details.patcherly-site-context-card {
+  padding: 0;
+}
+.patcherly-wrap details.patcherly-site-context-card > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 16px 20px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #1f2937;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 0;
+}
+.patcherly-wrap details.patcherly-site-context-card > summary::-webkit-details-marker { display: none; }
+.patcherly-wrap details.patcherly-site-context-card > summary::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform .2s ease;
+  color: var(--pcx-emerald-deep);
+}
+.patcherly-wrap details.patcherly-site-context-card[open] > summary::before { transform: rotate(90deg); }
+.patcherly-wrap details.patcherly-site-context-card > summary:hover { color: var(--pcx-emerald-deep); }
+.patcherly-wrap details.patcherly-site-context-card[open] > summary {
+  border-bottom: 1px solid var(--pcx-card-border);
+  border-radius: 12px 12px 0 0;
+}
+.patcherly-wrap details.patcherly-site-context-card > .patcherly-site-context-card__lead,
+.patcherly-wrap details.patcherly-site-context-card > #patcherly-site-context-status,
+.patcherly-wrap details.patcherly-site-context-card > .patcherly-site-context-body {
+  margin-left: 20px;
+  margin-right: 20px;
+}
+.patcherly-wrap details.patcherly-site-context-card > .patcherly-site-context-card__lead {
+  margin-top: 12px;
+}
+.patcherly-wrap details.patcherly-site-context-card > .patcherly-site-context-body {
+  margin-bottom: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-wrap details.patcherly-site-context-card > summary::before { transition: none !important; }
+}
+.patcherly-site-context-card__lead {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+}
+.patcherly-site-context-body {
+  margin: 10px 0 0 0;
+  padding: 12px;
+  max-height: 420px;
+  overflow: auto;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Brief highlight on the Advanced settings radio when the user follows
+   the "Change in Advanced settings →" deep-link from the status panel.
+   Pure CSS pulse so the eye lands on the right control on a long form. */
+.patcherly-advanced-highlight {
+  animation: patcherly-advanced-pulse 1.8s ease-out;
+}
+@keyframes patcherly-advanced-pulse {
+  0%   { background-color: rgba(16, 185, 129, 0.18); }
+  100% { background-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-advanced-highlight { animation: none; background-color: rgba(16, 185, 129, 0.12); }
+}
+
+/* ── Context-consent banner ────────────────────────────────────────────── */
+.patcherly-consent-banner {
+  border-left: 4px solid var(--pcx-accent, #10b981);
+  background: #f0fdf4;
+}
+.patcherly-consent-banner.is-saved { display: none; }
+.patcherly-consent-banner__title { margin: 0 0 6px 0; font-size: 16px; }
+.patcherly-consent-banner__lead  { margin: 0 0 10px 0; color: #374151; }
+.patcherly-consent-banner__tiers { margin: 0 0 12px 18px; padding: 0; list-style: disc; }
+.patcherly-consent-banner__tiers li { margin-bottom: 4px; color: #4b5563; font-size: 13px; }
+.patcherly-consent-banner__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.patcherly-consent-banner__link { margin-left: 4px; font-size: 13px; }
+.patcherly-consent-banner__msg {
+  margin-top: 8px;
+  color: #b32d2e;
+  font-size: 13px;
+}
+.patcherly-onboarding-banner__subtitle {
+  margin: 16px 0 6px 0;
+  font-size: 14px;
+}
+.patcherly-onboarding-banner__hint {
+  margin: 0 0 8px 0;
+  color: #374151;
+  font-size: 13px;
+}
+.patcherly-onboarding-banner__example {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  font-style: italic;
+}
+.patcherly-onboarding-rescue-opt {
+  display: block;
+  margin: 8px 0 12px 0;
+  font-size: 13px;
+}
+.patcherly-onboarding-banner__footer {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.patcherly-onboarding-banner .patcherly-consent-banner__msg {
+  margin: 8px 0 0 0;
+  min-height: 1em;
+}
+
+/* ── Connector Status badges ───────────────────────────────────────────── */
+/* Tight pill-shape used on every row of the Connector Status panel. Keeps
+   the rebuild minimal — one badge component, one kind enum (ok/warn/err/
+   neutral), no dashicons clutter. */
+.patcherly-status-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+.patcherly-status-badge--ok      { background: #dcfce7; color: #166534; }
+.patcherly-status-badge--warn    { background: #fef3c7; color: #92400e; }
+.patcherly-status-badge--err     { background: #fee2e2; color: #b91c1c; }
+.patcherly-status-badge--neutral { background: #e5e7eb; color: #374151; }
+.patcherly-status-badge--info    { background: #dbeafe; color: #1d4ed8; }
+.patcherly-status-badge--ai      { background: #e0f2fe; color: #0369a1; }
+.patcherly-status-badge--yellow  { background: #fef3c7; color: #92400e; }
+/* Waiting motion on stage-tinted badges (ok/warn) — not rainbow. */
+.patcherly-status-badge--waiting-spin,
+.patcherly-status-badge--waiting-pulse {
+  animation: pcx-pulse 2s ease-in-out infinite;
+}
+/* Legacy --loading class kept as success-tint waiting for older selectors. */
+.patcherly-status-badge--loading {
+  background: #dcfce7;
+  color: #166534;
+  animation: pcx-pulse 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-status-badge--waiting-spin,
+  .patcherly-status-badge--waiting-pulse,
+  .patcherly-status-badge--loading {
+    animation: none;
+  }
+}
+.patcherly-status-legend__columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+@media (max-width: 900px) {
+  .patcherly-status-legend__columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .patcherly-status-legend__columns {
+    grid-template-columns: 1fr;
+  }
+}
+.patcherly-status-legend__column-title {
+  margin: 0 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+/* Path rows + entitlement-gated Customize buttons (Connector Status panel). */
+.patcherly-status-path-row,
+.patcherly-status-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.patcherly-status-path-list-wrap,
+.patcherly-status-action-row__main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.patcherly-status-action-row__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.patcherly-status-path-empty {
+  font-size: 12px;
+  color: #6b7280;
+}
+.patcherly-status-path-list {
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.patcherly-status-path-list li {
+  padding: 3px 0;
+  word-break: break-all;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.patcherly-status-path-list li + li {
+  border-top: 1px solid #eef2f7;
+}
+.patcherly-status-customize-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 2px 10px;
+  height: auto;
+  min-height: 26px;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.patcherly-advanced-context-actions .patcherly-status-customize-btn {
+  margin-left: 0;
+  margin-top: 4px;
+}
+.patcherly-entitlement-zap {
+  display: inline-flex;
+  color: #059669;
+  line-height: 0;
+}
+.patcherly-entitlement-zap svg {
+  width: 14px;
+  height: 14px;
+}
+
+.patcherly-wrap .patcherly-oauth-plan {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.patcherly-wrap .patcherly-oauth-plan[hidden] {
+  display: none;
+}
+
+/* ── target_not_registered CTA card ────────────────────────────────────── */
+/* Shown next to the Connect button when the API returns the structured
+   400 detail body. Lets the user jump straight to signup / targets without
+   wading through an opaque "HTTP 400" message in the step list. */
+.patcherly-wrap .patcherly-oauth-tnr {
+  margin-top: 16px;
+  padding: 16px 18px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-left-width: 4px;
+  border-radius: 8px;
+  color: #7c2d12;
+}
+.patcherly-wrap .patcherly-oauth-tnr[hidden] { display: none; }
+.patcherly-wrap .patcherly-oauth-tnr__title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.patcherly-wrap .patcherly-oauth-tnr__body {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.patcherly-wrap .patcherly-oauth-tnr__actions { margin: 0; }
+.patcherly-wrap .patcherly-oauth-tnr__actions .button { margin-right: 6px; }
+
+/* ── Errors page top-of-page notices ───────────────────────────────────── */
+.patcherly-wrap .patcherly-unpaired,
+.patcherly-wrap .patcherly-stale-token {
+  margin-top: 12px;
+  border-left-width: 4px;
+}
+.patcherly-wrap .patcherly-unpaired p,
+.patcherly-wrap .patcherly-stale-token p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── Collapsed Advanced settings ───────────────────────────────────────── */
+.patcherly-wrap details.patcherly-advanced {
+  padding: 0;
+}
+.patcherly-wrap details.patcherly-advanced > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 16px 20px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #1f2937;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.patcherly-wrap details.patcherly-advanced > summary::-webkit-details-marker { display: none; }
+.patcherly-wrap details.patcherly-advanced > summary::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform .2s ease;
+  color: var(--pcx-emerald-deep);
+}
+.patcherly-wrap details.patcherly-advanced[open] > summary::before { transform: rotate(90deg); }
+.patcherly-wrap details.patcherly-advanced > summary:hover { color: var(--pcx-emerald-deep); }
+.patcherly-wrap details.patcherly-advanced[open] > summary {
+  border-bottom: 1px solid var(--pcx-card-border);
+  border-radius: 12px 12px 0 0;
+}
+.patcherly-wrap details.patcherly-advanced > form,
+.patcherly-wrap details.patcherly-advanced > .form-table-wrap {
+  padding: 6px 20px 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-wrap details.patcherly-advanced > summary::before { transition: none !important; }
+}
+
+/* ── Plugin brand bar (per-page header + footer) ───────────────────────────
+ * Brand-bar rules ship from `assets/css/patcherly-brand.css` as its own
+ * enqueued stylesheet (`wp_enqueue_style('patcherly-brand', ..., ['patcherly'])`)
+ * so they're isolated from the rest of the plugin styles. Keep them there.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/* ── Home page — account bar, metrics, audit ─────────────────────────────── */
+.patcherly-account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.patcherly-account-bar__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.patcherly-account-bar__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.patcherly-account-bar__plan {
+  font-size: 13px;
+  color: var(--pcx-muted);
+}
+.patcherly-account-bar__plan a {
+  font-weight: 600;
+  color: var(--pcx-emerald);
+  text-decoration: none;
+}
+.patcherly-account-bar__plan a:hover {
+  text-decoration: underline;
+}
+.patcherly-account-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.patcherly-usage-bar {
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+.patcherly-usage-bar__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: stretch;
+}
+@media (max-width: 960px) {
+  .patcherly-usage-bar__row {
+    grid-template-columns: 1fr;
+  }
+}
+.patcherly-usage-meter {
+  border: 1px solid var(--pcx-card-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  min-width: 0;
+}
+.patcherly-usage-meter__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--pcx-muted);
+  margin-bottom: 4px;
+}
+.patcherly-card-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.patcherly-card-label-row__text {
+  min-width: 0;
+}
+.patcherly-info-tip {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
+  color: #787c82;
+  cursor: help;
+  opacity: 0.9;
+}
+.patcherly-info-tip:hover,
+.patcherly-info-tip:focus {
+  color: #2271b1;
+  opacity: 1;
+  outline: none;
+}
+.patcherly-usage-meter__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.patcherly-usage-meter__bar {
+  height: 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.patcherly-usage-meter__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pcx-emerald);
+  width: 0%;
+  transition: width 0.2s ease;
+}
+.patcherly-usage-bar__cta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 140px;
+}
+.patcherly-usage-bar__reset {
+  margin: 0;
+  font-size: 11px;
+  text-align: right;
+  max-width: 220px;
+}
+.patcherly-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.patcherly-status-dot--ok {
+  background: #10b981;
+  box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+  animation: patcherly-pulse-ok 2s ease-in-out infinite;
+}
+.patcherly-status-dot--err {
+  background: #ef4444;
+  box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  animation: patcherly-pulse-err 2s ease-in-out infinite;
+}
+@keyframes patcherly-pulse-ok {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+}
+@keyframes patcherly-pulse-err {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+  50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+}
+.patcherly-metrics-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.patcherly-metrics-section__title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.patcherly-metrics-section__title h2 {
+  margin: 0;
+}
+.patcherly-metrics-section__period {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--pcx-muted);
+  line-height: 1.3;
+}
+.patcherly-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+.patcherly-metric-card {
+  border: 1px solid var(--pcx-card-border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #fafbfc 0%, #fff 100%);
+}
+.patcherly-metric-card--found {
+  border-color: #fecaca;
+  background: linear-gradient(180deg, #fef2f2 0%, #fff 100%);
+}
+.patcherly-metric-card--found .patcherly-metric-card__value { color: #dc2626; }
+.patcherly-metric-card--analyzed {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0%, #fff 100%);
+}
+.patcherly-metric-card--analyzed .patcherly-metric-card__value { color: #1d4ed8; }
+.patcherly-metric-card--fixed,
+.patcherly-metric-card--time,
+.patcherly-metric-card--money {
+  border-color: #99f6e4;
+  background: linear-gradient(180deg, #f0fdfa 0%, #fff 100%);
+}
+.patcherly-metric-card--fixed .patcherly-metric-card__value,
+.patcherly-metric-card--time .patcherly-metric-card__value,
+.patcherly-metric-card--money .patcherly-metric-card__value { color: #0f766e; }
+.patcherly-metric-card__label {
+  font-size: 12px;
+  color: var(--pcx-muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.patcherly-metric-card__value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+}
+.patcherly-metric-card__sub {
+  font-size: 11px;
+  margin-top: 4px;
+}
+.patcherly-metrics-grid[data-state="demo"] .patcherly-metric-card {
+  opacity: 0.72;
+}
+.patcherly-metrics-grid[data-state="demo"] .patcherly-metric-card__value {
+  opacity: 1;
+}
+.patcherly-metrics-upgrade {
+  background: var(--pcx-emerald-veil);
+  border: 1px solid var(--pcx-emerald-edge);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.patcherly-metrics-upgrade[hidden] { display: none; }
+.patcherly-metrics-dashboard-link {
+  font-size: 13px;
+  font-weight: 600;
+}
+.patcherly-audit-panel__footer {
+  margin: 12px 0 0;
+  text-align: right;
+}
+.patcherly-audit-dashboard-link {
+  font-size: 13px;
+  font-weight: 600;
+}
+.patcherly-audit-table { margin-top: 8px; }
+.patcherly-audit-table__actions { width: 56px; text-align: center; vertical-align: middle; }
+/* Audit badge tokens — parity with dashboard-next `globals.scss` + `Badge.tsx`. */
+/* BEGIN GENERATED_AUDIT_TOKENS */
+.patcherly-audit-panel {
+  --pcx-audit-text-muted: #9aa6b2;
+  --pcx-audit-success: #3fb950;
+  --pcx-audit-warning: #d29922;
+  --pcx-audit-error: #f85149;
+  --pcx-audit-info: #64748b;
+  --pcx-audit-accent: #34d399;
+  --pcx-audit-teal: #14b8a6;
+  --pcx-audit-ai: #38bdf8;
+  --pcx-audit-surface-elevated: #1e1e1e;
+  --pcx-audit-border: #30363d;
+}
+/* END GENERATED_AUDIT_TOKENS */
+.patcherly-audit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* Event badges — outline tones (`.badge.badge-outline` + `.badge-outline-tone-*`). */
+.patcherly-audit-event-badge {
+  background: transparent;
+  border: 1px solid currentColor;
+}
+.patcherly-audit-tone-default { color: var(--pcx-audit-text-muted); }
+.patcherly-audit-tone-success { color: var(--pcx-audit-success); }
+.patcherly-audit-tone-warning { color: var(--pcx-audit-warning); }
+.patcherly-audit-tone-error { color: var(--pcx-audit-error); }
+.patcherly-audit-tone-info { color: var(--pcx-audit-info); }
+.patcherly-audit-tone-accent { color: var(--pcx-audit-accent); }
+.patcherly-audit-tone-blue { color: var(--pcx-audit-info); }
+.patcherly-audit-tone-teal { color: var(--pcx-audit-teal); }
+.patcherly-audit-tone-purple { color: var(--pcx-audit-accent); }
+.patcherly-audit-tone-yellow { color: var(--pcx-audit-warning); }
+.patcherly-audit-tone-red { color: var(--pcx-audit-error); }
+.patcherly-audit-tone-green { color: var(--pcx-audit-success); }
+.patcherly-audit-tone-ai { color: var(--pcx-audit-ai); }
+/* Category badges — light fill (`Badge` appearance=light, color-mix 15%). */
+.patcherly-audit-cat-badge { border: 1px solid transparent; }
+.patcherly-audit-cat-default {
+  background: var(--pcx-audit-surface-elevated);
+  color: var(--pcx-audit-text-muted);
+  border-color: var(--pcx-audit-border);
+}
+.patcherly-audit-cat-warning {
+  background: color-mix(in oklab, var(--pcx-audit-warning) 15%, transparent);
+  color: var(--pcx-audit-warning);
+}
+.patcherly-audit-cat-info {
+  background: color-mix(in oklab, var(--pcx-audit-info) 15%, transparent);
+  color: var(--pcx-audit-info);
+}
+.patcherly-audit-cat-accent {
+  background: color-mix(in oklab, var(--pcx-audit-accent) 15%, transparent);
+  color: var(--pcx-audit-accent);
+}
+.patcherly-audit-cat-teal {
+  background: color-mix(in oklab, var(--pcx-audit-teal) 15%, transparent);
+  color: var(--pcx-audit-teal);
+}
+.patcherly-audit-actor { font-size: 12px; color: #24292f; }
+.patcherly-audit-actor--system,
+.patcherly-audit-actor--connector { color: #656d76; font-weight: 500; }
+.patcherly-audit-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: #0969da;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.patcherly-audit-action:hover,
+.patcherly-audit-action:focus {
+  background: #ddf4ff;
+  color: #0550ae;
+  text-decoration: none;
+  box-shadow: none;
+}
+.patcherly-audit-action__icon { display: block; }
+.patcherly-status-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 4px 0;
+}
+.patcherly-pair-block__actions .patcherly-oauth-plan { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .patcherly-status-dot--ok,
+  .patcherly-status-dot--err { animation: none !important; }
+}
