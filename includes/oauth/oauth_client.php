@@ -23,6 +23,7 @@ if (!defined('ABSPATH')) {
 }
 
 require_once dirname(__DIR__) . '/api_paths.php';
+require_once dirname(__DIR__) . '/hmac_timestamp.php';
 
 if (!defined('PATCHERLY_OAUTH_OPTION_PREFIX')) {
     define('PATCHERLY_OAUTH_OPTION_PREFIX', 'patcherly_oauth_');
@@ -262,8 +263,34 @@ if (!function_exists('patcherly_oauth_classify_refresh_failure')) {
 }
 
 if (!function_exists('patcherly_oauth_refresh_token')) {
+    /**
+     * Exchange a refresh token at the Patcherly token endpoint.
+     *
+     * When ``refresh_failed_at`` is set (dead chain), skip the network call
+     * unless at least ~24h have passed since the last attempt while failed.
+     * That daily one-shot still lets soft-skip / needs_reauth stamp run for
+     * stuck sites (Rescue MU and ``maybe_refresh`` both call this helper).
+     */
     function patcherly_oauth_refresh_token(string $apiBase, string $clientId, string $refreshToken): array
     {
+        if (function_exists('patcherly_oauth_is_refresh_failed') && patcherly_oauth_is_refresh_failed()) {
+            $window = defined('PATCHERLY_OAUTH_REFRESH_FAILED_RETRY_SECONDS')
+                ? (int) PATCHERLY_OAUTH_REFRESH_FAILED_RETRY_SECONDS
+                : 86400;
+            if ($window < 1) {
+                $window = 86400;
+            }
+            $lastAttempt = (int) get_option(PATCHERLY_OAUTH_OPTION_PREFIX . 'refresh_failed_attempt_at', 0);
+            $now = time();
+            if ($lastAttempt > 0 && ($now - $lastAttempt) < $window) {
+                // Distinct from auth_death so Rescue / maybe_refresh do not
+                // re-signal revoke or re-stamp refresh_failed_at on every poll.
+                $ex = new RuntimeException(esc_html('Refresh failed (refresh chain marked dead)'));
+                $ex->refreshClass = 'auth_death_throttled';
+                throw $ex;
+            }
+            update_option(PATCHERLY_OAUTH_OPTION_PREFIX . 'refresh_failed_attempt_at', $now, false);
+        }
         try {
             [$status, $body] = patcherly_oauth_post_form($apiBase, PatcherlyApiPaths::NAMED_OAUTH_TOKEN, [
                 'grant_type'    => 'refresh_token',
@@ -288,14 +315,23 @@ if (!function_exists('patcherly_oauth_refresh_token')) {
 }
 
 if (!function_exists('patcherly_oauth_revoke_token')) {
-    function patcherly_oauth_revoke_token(string $apiBase, string $clientId, string $token, ?string $trigger = null): void
-    {
+    function patcherly_oauth_revoke_token(
+        string $apiBase,
+        string $clientId,
+        string $token,
+        ?string $trigger = null,
+        ?string $lifecycle = null
+    ): void {
         $fields = [
             'token'     => $token,
             'client_id' => $clientId,
         ];
         if (is_string($trigger) && $trigger !== '') {
             $fields['trigger'] = $trigger;
+        }
+        // Deactivate/uninstall goodbye — server stamps agent_lifecycle.
+        if (is_string($lifecycle) && $lifecycle !== '') {
+            $fields['lifecycle'] = $lifecycle;
         }
         patcherly_oauth_post_form($apiBase, PatcherlyApiPaths::NAMED_OAUTH_REVOKE, $fields);
     }
@@ -304,13 +340,15 @@ if (!function_exists('patcherly_oauth_revoke_token')) {
 if (!function_exists('patcherly_oauth_signal_disconnect_best_effort')) {
     /**
      * Best-effort revoke. Default trigger=auth_failure; intentional disconnect uses logout.
+     * Optional $lifecycle (deactivated|uninstalled) is for connector-gone goodbyes only.
      */
     function patcherly_oauth_signal_disconnect_best_effort(
         string $apiBase,
         string $clientId,
         ?string $refreshToken = null,
         ?string $accessToken = null,
-        string $trigger = 'auth_failure'
+        string $trigger = 'auth_failure',
+        ?string $lifecycle = null
     ): void {
         $token = (is_string($refreshToken) && $refreshToken !== '')
             ? $refreshToken
@@ -319,7 +357,7 @@ if (!function_exists('patcherly_oauth_signal_disconnect_best_effort')) {
             return;
         }
         try {
-            patcherly_oauth_revoke_token($apiBase, $clientId, $token, $trigger);
+            patcherly_oauth_revoke_token($apiBase, $clientId, $token, $trigger, $lifecycle);
         } catch (\Throwable $e) {
             // best effort
         }
@@ -342,7 +380,7 @@ if (!function_exists('patcherly_oauth_signal_soft_hold_best_effort')) {
             if (!is_string($body) || $body === '') {
                 return;
             }
-            $ts = (string) time();
+            $ts = patcherly_next_hmac_timestamp();
             $canonical = "POST\n{$path}\n{$ts}\n" . $body;
             $sig = hash_hmac('sha256', $canonical, $hmacSecret);
             $headers = [
@@ -658,6 +696,7 @@ if (!function_exists('patcherly_oauth_clear_refresh_failed')) {
     function patcherly_oauth_clear_refresh_failed(): void
     {
         delete_option(PATCHERLY_OAUTH_OPTION_PREFIX . 'refresh_failed_at');
+        delete_option(PATCHERLY_OAUTH_OPTION_PREFIX . 'refresh_failed_attempt_at');
     }
 }
 

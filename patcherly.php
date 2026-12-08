@@ -4,7 +4,7 @@
  * Description: The WordPress connector for <a href="https://patcherly.com" target="_blank">Patcherly</a>: monitor your site for errors and fix them automatically in seconds, safely and without downtime.
  * Text Domain: patcherly
  * Domain Path: /languages
- * Version: 2.11.2
+ * Version: 2.14.6
  * Requires at least: 5.3
  * Tested up to: 7.1
  * Requires PHP: 7.4
@@ -223,6 +223,8 @@ class Patcherly_Connector_Plugin {
     const OPTION_EXCLUDE_PATHS_CACHE_TIME = 'patcherly_exclude_paths_cache_time';
     const OPTION_LOG_PATHS = 'patcherly_log_paths';
     const OPTION_LOG_PATHS_CACHE_TIME = 'patcherly_log_paths_cache_time';
+    /** Target id whose one-time log history summary was sent (or skipped). */
+    const OPTION_HISTORY_SCAN_TARGET = 'patcherly_history_scan_target';
     const OPTION_MENU_BADGE_COUNT = 'patcherly_menu_badge_count';
     const OPTION_MENU_BADGE_COUNT_TIME = 'patcherly_menu_badge_count_time';
     /** Show the Patcherly shield in wp-admin top bar. Default on ('1'). */
@@ -247,6 +249,16 @@ class Patcherly_Connector_Plugin {
     private static $paired_site_host_enforced = false;
 
     public function __construct() {
+        // After wp_debug_mode(): keep Patcherly snippet off-screen and fatals-only.
+        if (!function_exists('patcherly_rescue_harden_debug_output')) {
+            $rescue_install = plugin_dir_path(__FILE__) . 'rescue/rescue_install.php';
+            if (is_readable($rescue_install)) {
+                require_once $rescue_install;
+            }
+        }
+        if (function_exists('patcherly_rescue_harden_debug_output')) {
+            patcherly_rescue_harden_debug_output();
+        }
         if (function_exists('patcherly_persist_plugin_root')) {
             patcherly_persist_plugin_root();
         }
@@ -356,6 +368,9 @@ class Patcherly_Connector_Plugin {
         add_action('admin_post_patcherly_rescue_apply_root_htaccess', [$this, 'handle_rescue_apply_root_htaccess']);
         add_action('admin_post_patcherly_purge_backups', [$this, 'handle_purge_backups']);
         add_action('upgrader_process_complete', [$this, 'maybe_refresh_rescue_mu_on_upgrade'], 10, 2);
+        // Update-window ingest quiet (separate from Patcherly-only MU refresh above).
+        add_filter('upgrader_pre_install', [$this, 'maybe_mark_wp_update_quiet_pre_install'], 10, 2);
+        add_action('upgrader_process_complete', [$this, 'maybe_mark_wp_update_quiet_complete'], 10, 2);
         add_action('plugins_loaded', [$this, 'maybe_refresh_rescue_mu_on_version_change'], 5);
     }
     /**
@@ -816,6 +831,11 @@ class Patcherly_Connector_Plugin {
         }
         $this->update_cached_values($data);
         $this->cache_connector_status($data);
+        // Dashboard "Request refresh": queue a context upload (same flag as plugin changes) and send it now.
+        if (!empty($data['context_refresh_requested'])) {
+            set_transient('patcherly_context_refresh_requested', time(), DAY_IN_SECONDS);
+            $this->maybe_deferred_context_refresh();
+        }
         return $data;
     }
 
@@ -1002,74 +1022,77 @@ class Patcherly_Connector_Plugin {
         return [
             'analyze' => [
                 'label'       => __('Analyze with AI', 'patcherly'),
-                'description' => __('Start or retry AI analysis.', 'patcherly'),
+                'description' => __('Ask the AI to find the cause and write a patch.', 'patcherly'),
             ],
             'retry_analysis' => [
                 'label'       => __('Retry analysis', 'patcherly'),
-                'description' => __('Re-queue after analysis failed.', 'patcherly'),
+                'description' => __('Run the analysis again after it failed.', 'patcherly'),
             ],
             'preview_fix' => [
                 'label'       => __('Preview patch', 'patcherly'),
-                'description' => __('View the suggested code change.', 'patcherly'),
+                'description' => __('See the exact code change before you approve it.', 'patcherly'),
             ],
             'approve_fix' => [
                 'label'       => __('Approve patch', 'patcherly'),
-                'description' => __('Approve and start apply.', 'patcherly'),
+                'description' => __('Apply the patch on your site, or open a GitHub pull request when Repo PRs are on.', 'patcherly'),
             ],
             'retry_apply' => [
                 'label'       => __('Retry Patch', 'patcherly'),
-                'description' => __('Retry when apply did not finish.', 'patcherly'),
+                'description' => __('Try applying again when it did not finish.', 'patcherly'),
             ],
             'mark_fixed' => [
                 'label'       => __('Mark as manually patched', 'patcherly'),
-                'description' => __('Confirm you patched it yourself.', 'patcherly'),
+                'description' => __('Close it because you fixed it yourself.', 'patcherly'),
             ],
             'waiting_for_connector' => [
                 'label'       => __('Waiting for connector', 'patcherly'),
-                'description' => __('Approved - waiting for the connector.', 'patcherly'),
+                'description' => __('Approved: waiting for your site’s connector to pick it up.', 'patcherly'),
             ],
             'reject_patch_close' => [
                 'label'       => __('Reject patch', 'patcherly'),
-                'description' => __('Decline the suggestion.', 'patcherly'),
+                'description' => __('Turn the patch down.', 'patcherly'),
             ],
             'rollback_fix' => [
                 'label'       => __('Rollback patch', 'patcherly'),
-                'description' => __('Restore the pre-apply backup.', 'patcherly'),
+                'description' => __('Undo the patch by restoring the backup taken before it.', 'patcherly'),
             ],
             'ignore' => [
                 'label'       => __('Hide Error & Ignore', 'patcherly'),
-                'description' => __('Hide from the default list.', 'patcherly'),
+                'description' => __('Hide it from the main list.', 'patcherly'),
             ],
             'unignore' => [
                 'label'       => __('Unignore', 'patcherly'),
-                'description' => __('Return to the active list.', 'patcherly'),
+                'description' => __('Bring it back to the main list.', 'patcherly'),
             ],
             'history' => [
                 'label'       => __('Detail & history', 'patcherly'),
-                'description' => __('Open detail and history.', 'patcherly'),
+                'description' => __('Open the full details.', 'patcherly'),
             ],
             'delete' => [
                 'label'       => __('Delete', 'patcherly'),
-                'description' => __('Remove never-applied rows.', 'patcherly'),
+                'description' => __('Remove an error that was never patched.', 'patcherly'),
             ],
             'in_progress' => [
                 'label'       => __('In progress', 'patcherly'),
-                'description' => __('Analysis, apply, or rollback is running.', 'patcherly'),
+                'description' => __('Analysis, apply or rollback is running.', 'patcherly'),
             ],
         ];
     }
 
     /**
-     * Translatable headings + toggle labels for Errors/Demo legend shells.
+     * Translatable copy for the Errors/Demo Legend drawer (+ the Columns menu "Show all").
      *
-     * @return array{actionIconsTitle: string, statusBadgesTitle: string, showAll: string, showLess: string}
+     * @return array<string, string>
      */
     public static function build_legend_ui_i18n(): array {
         return [
             'actionIconsTitle'  => __('Action icons', 'patcherly'),
             'statusBadgesTitle' => __('Status badges', 'patcherly'),
+            'button'            => __('Legend', 'patcherly'),
+            'title'             => __('What the badges and icons mean', 'patcherly'),
+            'intro'             => __('Status badges show where each error is. Action icons are the buttons in each row.', 'patcherly'),
+            'close'             => __('Close', 'patcherly'),
             'showAll'           => __('Show all', 'patcherly'),
-            'showLess'          => __('Show less', 'patcherly'),
         ];
     }
 
@@ -1082,18 +1105,23 @@ class Patcherly_Connector_Plugin {
         return [
             'bad_patch' => __('Bad patch', 'patcherly'),
             'bad_patch_title' => __('AI patch rejected as wrong - re-analyze for a better patch', 'patcherly'),
-            'bad_patch_blurb' => __('AI patch/analysis rejected as wrong (or no-op auto gate) - Bad patch badge; Re-analyze for a better patch.', 'patcherly'),
+            'bad_patch_blurb' => __('The patch was rejected as wrong. Re-analyze for a better one.', 'patcherly'),
             'source_changed' => __('Source changed', 'patcherly'),
             'source_changed_title' => __('Logged code no longer matches the file - Mark fixed or Delete', 'patcherly'),
-            'source_changed_blurb' => __('Logged code no longer matches the file - Source changed badge; Mark fixed or Delete.', 'patcherly'),
+            'source_changed_blurb' => __('The code changed since the error was logged. Mark fixed if that solved it, or Delete.', 'patcherly'),
             'stale_patch' => __('Stale patch', 'patcherly'),
             'stale_patch_title' => __('Live file no longer matches the patch pre-image - Mark fixed or Delete', 'patcherly'),
-            'stale_patch_blurb' => __('Live file left the patch pre-image at apply - Stale patch badge; Mark fixed or Delete.', 'patcherly'),
+            'stale_patch_blurb' => __('The file changed after the patch was written, so it can’t be applied. Mark fixed or Delete.', 'patcherly'),
             'patch_not_needed' => __('Patch not needed', 'patcherly'),
             'patch_not_needed_title' => __('AI patch rejected as not needed - kept in the ignored list', 'patcherly'),
             'manually_fixed' => __('Manually fixed', 'patcherly'),
             'manually_fixed_title' => __('Resolved without applying the AI patch through Patcherly', 'patcherly'),
             'not_patchable' => __('Not patchable', 'patcherly'),
+            'not_patchable_title' => __('Analysis finished without a draft patch.', 'patcherly'),
+            'not_patchable_blurb' => __('The AI could not write a safe patch. Fix it yourself, then Mark fixed or Delete.', 'patcherly'),
+            'insufficient_context' => __('Insufficient context', 'patcherly'),
+            'insufficient_context_title' => __('Analysis finished but could not gather enough source context to propose a patch. When Patcherly lists the needed files, use Provide materials to paste them and continue.', 'patcherly'),
+            'insufficient_context_blurb' => __('The AI needs more source code. Use Provide materials on your dashboard to paste the files it asked for.', 'patcherly'),
             'reject_title' => __('Reject patch', 'patcherly'),
             'reject_lead' => __('How did you want to close this error? Your choice is recorded for metrics.', 'patcherly'),
             'reject_fixed_myself' => __('I fixed it myself', 'patcherly'),
@@ -1228,6 +1256,22 @@ class Patcherly_Connector_Plugin {
                     'noAudit'           => __('No audit events yet for this site', 'patcherly'),
                     'pairToStartErrors' => __('Connect to see recent errors', 'patcherly'),
                     'noRecentErrors'    => __('No recent errors for this site', 'patcherly'),
+                    /* translators: %d: number of days of logs scanned when the site was connected */
+                    'historyIntro'      => __('From the last %d days of your logs, read once when you connected. These old errors are not in your error list; if one happens again, Patcherly catches it.', 'patcherly'),
+                    'historyIssues'     => __('Issues', 'patcherly'),
+                    'historyFatal'      => __('Fatal errors', 'patcherly'),
+                    'historyLast7'      => __('Last 7 days', 'patcherly'),
+                    'historyDeprecatedOne' => __('1 deprecation warning that will break on a newer PHP version.', 'patcherly'),
+                    /* translators: %d: number of deprecation warnings found in the logs */
+                    'historyDeprecated' => __('%d deprecation warnings that will break on a newer PHP version.', 'patcherly'),
+                    'historyByHand'     => __('By hand', 'patcherly'),
+                    'historyWithUs'     => __('With Patcherly', 'patcherly'),
+                    'historyDebugging'  => __('Fixing the fatal errors', 'patcherly'),
+                    'historyReview'     => __('review', 'patcherly'),
+                    'historyStore'      => __('Lost sales while the store was down', 'patcherly'),
+                    /* translators: %s: money lost per hour while the store is down */
+                    'historyPerHour'    => __('%s lost per hour down', 'patcherly'),
+                    'historyTypical'    => __('No fatal errors in your logs: the store line shows one typical fatal error.', 'patcherly'),
                     'viewErrorsPlugin'  => __('View all errors →', 'patcherly'),
                     'msgExpandHint'     => __('Click to expand', 'patcherly'),
                     'msgCollapseHint'   => __('Click to collapse', 'patcherly'),
@@ -1304,6 +1348,10 @@ class Patcherly_Connector_Plugin {
                 'dashboardUrl'   => self::derive_dashboard_url($server_url),
                 'errApiDown'     => __('API is down: Retry in a few minutes.', 'patcherly'),
                 'colsReset'      => __('Reset', 'patcherly'),
+                // Shown above Apply patch in the fix modal (Terms 2.11).
+                'applyTermsNote' => __('AI fixes can be wrong. Applying this patch is your decision, so review it first.', 'patcherly'),
+                'termsLabel'     => __('Terms', 'patcherly'),
+                'termsAiFixesUrl' => $this->brand_links()['terms'] . '#ai-fixes-approval-and-auto-apply',
             ], patcherly_site_datetime_js_config()));
         } elseif ($page === 'patcherly-demo') {
             // Demo assets live under `demo/`; delegate enqueue so removing the folder + this branch
@@ -2313,7 +2361,7 @@ class Patcherly_Connector_Plugin {
         $autowrite = get_option(PATCHERLY_RESCUE_OPTION_WPCONFIG_AUTOWRITE, '0') === '1';
         echo '<div id="patcherly-advanced-rescue-wpconfig">';
         echo '<p class="description">' . esc_html__(
-            'Enables WordPress debug logging at wp-content/debug.log so PHP errors are recorded even when your theme cannot load. Does not show errors on screen (wp-admin or visitors). Apply snippet now removes conflicting WP_DEBUG and ini_set logging/display lines, then inserts the Patcherly block. Re-apply after updating the plugin if an older snippet is still in wp-config.php.',
+            'Enables WordPress debug logging at wp-content/debug.log so PHP fatal errors are recorded even when your theme cannot load. Deprecations and notices are not shown on screen (wp-admin or visitors) and are not written to the log. Apply snippet now removes conflicting WP_DEBUG and ini_set logging/display lines, then inserts the Patcherly block. Re-apply after updating the plugin if an older snippet is still in wp-config.php.',
             'patcherly'
         ) . '</p>';
         echo '<p><strong>' . esc_html__('Status:', 'patcherly') . '</strong> ' . esc_html($status_label) . '</p>';
@@ -2424,7 +2472,10 @@ class Patcherly_Connector_Plugin {
         // Bundle is auto-refreshed near expiry so signed requests are always usable.
         $oauth = $this->maybe_refresh_oauth_bundle();
         if (is_array($oauth) && !empty($oauth['access_token']) && !empty($oauth['hmac_secret'])) {
-            $timestamp = (string) time();
+            if (!function_exists('patcherly_next_hmac_timestamp')) {
+                require_once __DIR__ . '/includes/hmac_timestamp.php';
+            }
+            $timestamp = patcherly_next_hmac_timestamp();
             $canonical = strtoupper($method) . "\n" . $path . "\n" . $timestamp . "\n" . $body;
             $signature = hash_hmac('sha256', $canonical, $oauth['hmac_secret']);
             $headers['Authorization'] = 'Bearer ' . $oauth['access_token'];
@@ -2433,6 +2484,10 @@ class Patcherly_Connector_Plugin {
             if (!empty($oauth['hmac_secret_id'])) {
                 $headers['X-Patcherly-Hmac-Kid'] = $oauth['hmac_secret_id'];
             }
+        }
+        // Canonical UA so API logs / Sentry tag connector=wordpress.
+        if (empty($headers['User-Agent']) && function_exists('patcherly_oauth_user_agent')) {
+            $headers['User-Agent'] = patcherly_oauth_user_agent();
         }
         return $headers;
     }
@@ -2498,12 +2553,16 @@ class Patcherly_Connector_Plugin {
                 break;
             } catch (\Throwable $e) {
                 $last = $e;
-                patcherly_debug_log('[patcherly] OAuth refresh failed: ' . $e->getMessage());
                 $klass = isset($e->refreshClass) && is_string($e->refreshClass)
                     ? $e->refreshClass
                     : (function_exists('patcherly_oauth_classify_refresh_failure')
                         ? patcherly_oauth_classify_refresh_failure(null, null, $e->getMessage())
                         : 'auth_death');
+                if ($klass === 'auth_death_throttled') {
+                    // Daily short-circuit while already failed - stay quiet (no debug spam).
+                    return null;
+                }
+                patcherly_debug_log('[patcherly] OAuth refresh failed: ' . $e->getMessage());
                 if ($klass === 'auth_death') {
                     patcherly_oauth_signal_disconnect_best_effort(
                         $api_base,
@@ -2870,6 +2929,36 @@ class Patcherly_Connector_Plugin {
     }
 
     /**
+     * Overview tip when wp-config logging is missing/unreadable (live probe, fail-closed).
+     * Thin-context coaching for ingested errors stays on the Errors screen / dashboard.
+     */
+    private function render_logging_readiness_overview_tip(): void {
+        if (!patcherly_oauth_is_paired()) {
+            return;
+        }
+        if (get_option(self::OPTION_POST_PAIR_SETUP_DONE, '0') !== '1') {
+            return;
+        }
+        if (!function_exists('patcherly_rescue_wpconfig_status')) {
+            return;
+        }
+        $boot = strtolower(trim((string) patcherly_rescue_wpconfig_status()));
+        // Fail-closed: only coach when the live probe says logging is not set up.
+        if ($boot !== 'missing' && $boot !== 'unreadable') {
+            return;
+        }
+        $help = 'https://help.patcherly.com/connectors/wordpress/#wp-config-bootstrap';
+        echo '<div class="notice notice-info inline" style="margin:12px 0;">';
+        echo '<p>' . esc_html__(
+            'WordPress error logging is not set up yet. Apply the Patcherly wp-config debug snippet (Settings → Advanced) so fatals land in a monitored log.',
+            'patcherly'
+        ) . ' ';
+        echo '<a href="' . esc_url($help) . '" target="_blank" rel="noopener noreferrer">'
+            . esc_html__('wp-config logging help', 'patcherly') . '</a></p>';
+        echo '</div>';
+    }
+
+    /**
      * Custom-log notice on Home (below Overview) and Settings (monitoring paths).
      *
      * @param bool $home_context When true, only after post-pair setup is done.
@@ -3024,6 +3113,12 @@ class Patcherly_Connector_Plugin {
         if (!patcherly_oauth_is_paired()) {
             return $result;
         }
+        // Dead refresh chain: still "paired" on disk but sign_request cannot
+        // attach Authorization. Skip quietly - reconnect UI already covers this;
+        // do not flood debug.log on every admin/cron pass (common on abandoned sites).
+        if (function_exists('patcherly_oauth_is_refresh_failed') && patcherly_oauth_is_refresh_failed()) {
+            return $result;
+        }
         try {
             $findings = patcherly_collect_custom_log_findings($scope);
         } catch (\Throwable $e) {
@@ -3126,8 +3221,7 @@ class Patcherly_Connector_Plugin {
         try {
             $headers = $this->sign_request('POST', $ep_path, $body, ['Content-Type' => 'application/json']);
             if (empty($headers['Authorization'])) {
-                patcherly_debug_log(__METHOD__ . ': missing Authorization for ensure-wp-custom');
-                $out['warning'] = 'Could not sign ensure-wp-custom request.';
+                // Soft-hold / expired access with no usable refresh: expected, not an ops alert.
                 return $out;
             }
             $resp = wp_remote_post($server_url . $ep_path, [
@@ -3179,7 +3273,7 @@ class Patcherly_Connector_Plugin {
         }
     }
 
-    /** Map the API host to the matching Dashboard host (apidev.* → appdev.*, api.* → app.*). */
+    /** Map the API host to the matching Dashboard host (apidev.* → appdev.*, api-hmdev.* → app-hmdev.*, api.* → app.*). */
     public static function derive_dashboard_url($api_url) {
         $default = 'https://app.patcherly.com';
         if (!is_string($api_url) || $api_url === '') {
@@ -3197,6 +3291,10 @@ class Patcherly_Connector_Plugin {
         // Exact prefix match - `apidev-foo.com` must NOT collapse to the dev environment.
         if (strpos($host, 'apidev.') === 0) {
             return 'https://appdev.patcherly.com';
+        }
+        // Hostman dual-run (must be before bare `api.` — api-hmdev does not start with api.).
+        if (strpos($host, 'api-hmdev.') === 0) {
+            return 'https://app-hmdev.patcherly.com';
         }
         if (strpos($host, 'api.') === 0) {
             return 'https://app.patcherly.com';
@@ -3276,9 +3374,12 @@ class Patcherly_Connector_Plugin {
                     </a>
                 </p>
             </div>
+            <?php $this->maybe_render_wp_plugin_update_notice(); ?>
             <?php $this->render_monitoring_live_section($is_paired && !$refresh_failed); ?>
             <?php $this->render_metrics_grid(); ?>
+            <?php $this->render_history_summary_card(); ?>
             <?php $this->render_wp_custom_error_log_warning(true); ?>
+            <?php $this->render_logging_readiness_overview_tip(); ?>
             <?php $this->maybe_render_post_pair_setup_banner(); ?>
             <?php $this->render_recent_errors_panel(); ?>
             <?php $this->render_audit_panel(); ?>
@@ -3407,6 +3508,25 @@ class Patcherly_Connector_Plugin {
         <?php
     }
 
+    /**
+     * Connect-time log history (filled by patcherly-home.js from the status response
+     * `history_summary`). Shown only while the server keeps the summary: it is removed
+     * after the first new error (or when the first-run window ends), when real metrics take over.
+     */
+    private function render_history_summary_card() {
+        ?>
+        <div id="patcherly-history-card" class="patcherly-card patcherly-history-card" hidden>
+            <h2><?php esc_html_e('What already happened on this site', 'patcherly'); ?></h2>
+            <p class="patcherly-history-card__intro"></p>
+            <div class="patcherly-history-card__stats"></div>
+            <p class="patcherly-history-card__deprecated description" hidden></p>
+            <ul class="patcherly-history-card__issues"></ul>
+            <div class="patcherly-history-card__savings"></div>
+            <a class="patcherly-history-card__link" href="#" target="_blank" rel="noopener noreferrer" hidden><?php esc_html_e('See the full breakdown on your dashboard →', 'patcherly'); ?></a>
+        </div>
+        <?php
+    }
+
     private function render_metrics_grid() {
         $target_id     = get_option(self::OPTION_TARGET_ID, '');
         $dashboard_url = self::derive_dashboard_url(self::get_configured_server_url());
@@ -3520,8 +3640,15 @@ class Patcherly_Connector_Plugin {
                         <th><?php esc_html_e('Message', 'patcherly'); ?></th>
                     </tr>
                 </thead>
-                <tbody id="patcherly-recent-errors-tbody">
-                    <tr><td colspan="4" class="patcherly-muted" style="text-align:center"><?php esc_html_e('Loading…', 'patcherly'); ?></td></tr>
+                <tbody id="patcherly-recent-errors-tbody" aria-busy="true">
+                    <?php for ($skel = 0; $skel < 3; $skel++) : ?>
+                    <tr class="patcherly-table-skeleton-row" aria-hidden="true">
+                        <td><span class="patcherly-skel-bar" style="width:68%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:52%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:40%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:78%"></span></td>
+                    </tr>
+                    <?php endfor; ?>
                 </tbody>
             </table>
             <p class="patcherly-recent-errors-panel__footer">
@@ -3548,8 +3675,16 @@ class Patcherly_Connector_Plugin {
                         <th><?php esc_html_e('Actions', 'patcherly'); ?></th>
                     </tr>
                 </thead>
-                <tbody id="patcherly-audit-tbody">
-                    <tr><td colspan="5" class="patcherly-muted" style="text-align:center"><?php esc_html_e('Loading…', 'patcherly'); ?></td></tr>
+                <tbody id="patcherly-audit-tbody" aria-busy="true">
+                    <?php for ($skel = 0; $skel < 3; $skel++) : ?>
+                    <tr class="patcherly-table-skeleton-row" aria-hidden="true">
+                        <td><span class="patcherly-skel-bar" style="width:62%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:70%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:48%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:44%"></span></td>
+                        <td><span class="patcherly-skel-bar" style="width:36%"></span></td>
+                    </tr>
+                    <?php endfor; ?>
                 </tbody>
             </table>
             <p class="patcherly-audit-panel__footer">
@@ -3688,6 +3823,52 @@ class Patcherly_Connector_Plugin {
             </div>
         </details>
         <?php
+    }
+
+    /**
+     * Overview notice when WordPress already knows a directory update exists.
+     * Read-only against the core update_plugins transient - no custom CDN checks.
+     */
+    private function maybe_render_wp_plugin_update_notice(): void {
+        $basename = plugin_basename(PATCHERLY_PLUGIN_FILE);
+        $updates  = get_site_transient('update_plugins');
+        if (!is_object($updates) || empty($updates->response) || !is_array($updates->response)) {
+            return;
+        }
+        if (empty($updates->response[$basename]) || !is_object($updates->response[$basename])) {
+            return;
+        }
+        $info = $updates->response[$basename];
+        $new_version = isset($info->new_version) ? (string) $info->new_version : '';
+        if ($new_version === '') {
+            return;
+        }
+        $current = defined('PATCHERLY_VERSION') ? (string) PATCHERLY_VERSION : '';
+        $plugins_url = admin_url('plugins.php?plugin_status=upgrade');
+        echo '<div class="notice notice-warning inline patcherly-wp-plugin-update-notice" style="margin:12px 0;" role="status">';
+        echo '<p><strong>' . esc_html__('Patcherly plugin update available', 'patcherly') . '</strong></p>';
+        if ($current !== '') {
+            echo '<p>' . esc_html(
+                sprintf(
+                    /* translators: 1: current plugin version, 2: latest WordPress.org version */
+                    __('You have version %1$s. WordPress reports %2$s is available.', 'patcherly'),
+                    $current,
+                    $new_version
+                )
+            ) . '</p>';
+        } else {
+            echo '<p>' . esc_html(
+                sprintf(
+                    /* translators: %s: latest WordPress.org version */
+                    __('WordPress reports version %s is available.', 'patcherly'),
+                    $new_version
+                )
+            ) . '</p>';
+        }
+        if (current_user_can('update_plugins')) {
+            echo '<p><a class="button button-secondary" href="' . esc_url($plugins_url) . '">' . esc_html__('View plugin updates', 'patcherly') . '</a></p>';
+        }
+        echo '</div>';
     }
 
     /**
@@ -3895,9 +4076,11 @@ class Patcherly_Connector_Plugin {
     }
 
     /**
-     * Public marketing URLs used by the brand header + footer.
+     * URLs for the brand header + footer.
      *
-     * `register` is footer-only (Sign up CTA). Header uses dashboard/login/help - no register link.
+     * Header nav uses plugin admin pages (`overview` / `errors` / `settings`).
+     * Footer keeps public marketing links. `register` is footer-only (Sign up CTA).
+     * Header CTAs stay Help + Open Dashboard (external).
      *
      * @return array<string,string>
      */
@@ -3908,6 +4091,9 @@ class Patcherly_Connector_Plugin {
             'about'     => 'https://patcherly.com/about',
             'security'  => 'https://patcherly.com/security',
             'contact'   => 'https://patcherly.com/contact',
+            'overview'  => admin_url('admin.php?page=patcherly'),
+            'errors'    => admin_url('admin.php?page=patcherly-connector-errors'),
+            'settings'  => admin_url('admin.php?page=patcherly-settings'),
             'help'      => 'https://help.patcherly.com',
             'dashboard' => 'https://app.patcherly.com',
             'login'     => 'https://app.patcherly.com',
@@ -3927,19 +4113,38 @@ class Patcherly_Connector_Plugin {
         if (!is_readable($logo_path)) {
             $logo_url = plugins_url('assets/img/logo_patcherly_dark.png', __FILE__);
         }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only current-screen highlight.
+        $current_page = isset($_GET['page']) ? sanitize_text_field(wp_unslash((string) $_GET['page'])) : '';
+        $nav_items    = [
+            [
+                'key'   => 'overview',
+                'label' => __('Overview', 'patcherly'),
+                'pages' => ['patcherly'],
+            ],
+            [
+                'key'   => 'errors',
+                'label' => __('Errors', 'patcherly'),
+                'pages' => ['patcherly-connector-errors'],
+            ],
+            [
+                'key'   => 'settings',
+                'label' => __('Settings', 'patcherly'),
+                'pages' => ['patcherly-settings'],
+            ],
+        ];
         ?>
         <div class="patcherly-brand patcherly-brand-header" role="banner">
             <div class="patcherly-brand__inner">
-                <a class="patcherly-brand-header__wordmark" href="<?php echo esc_url($links['home']); ?>" target="_blank" rel="noopener noreferrer">
+                <a class="patcherly-brand-header__wordmark" href="<?php echo esc_url($links['overview']); ?>">
                     <img class="patcherly-brand-header__logo" src="<?php echo esc_url($logo_url); ?>" alt="Patcherly" width="148" height="27" />
                     <span class="patcherly-brand-header__tagline"><?php esc_html_e('You build, we fix.', 'patcherly'); ?></span>
                 </a>
-                <nav class="patcherly-brand-header__nav" aria-label="<?php esc_attr_e('Patcherly site', 'patcherly'); ?>">
-                    <a href="<?php echo esc_url($links['home']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Home', 'patcherly'); ?></a>
-                    <a href="<?php echo esc_url($links['pricing']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Pricing', 'patcherly'); ?></a>
-                    <a href="<?php echo esc_url($links['about']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('About', 'patcherly'); ?></a>
-                    <a href="<?php echo esc_url($links['security']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Security', 'patcherly'); ?></a>
-                    <a href="<?php echo esc_url($links['contact']); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Contact', 'patcherly'); ?></a>
+                <nav class="patcherly-brand-header__nav" aria-label="<?php esc_attr_e('Patcherly plugin', 'patcherly'); ?>">
+                    <?php foreach ($nav_items as $item) :
+                        $is_current = in_array($current_page, $item['pages'], true);
+                        ?>
+                    <a href="<?php echo esc_url($links[$item['key']]); ?>"<?php echo $is_current ? ' class="is-current" aria-current="page"' : ''; ?>><?php echo esc_html($item['label']); ?></a>
+                    <?php endforeach; ?>
                 </nav>
                 <div class="patcherly-brand-header__cta">
                     <a class="patcherly-brand-header__btn patcherly-brand-header__btn--ghost" href="<?php echo esc_url($links['help']); ?>" target="_blank" rel="noopener noreferrer">
@@ -4127,6 +4332,10 @@ class Patcherly_Connector_Plugin {
                         <?php esc_html_e('Filters', 'patcherly'); ?>
                         <span id="patcherly-filters-active-hint" class="patcherly-filters-active-hint" hidden><?php esc_html_e('(active)', 'patcherly'); ?></span>
                     </button>
+                    <button type="button" class="button patcherly-legend-toggle" id="patcherly-legend-open">
+                        <span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
+                        <?php esc_html_e('Legend', 'patcherly'); ?>
+                    </button>
                     <?php /* Column manager (dashboard parity). State persists in localStorage so
                              the operator's choice survives reloads; Language is hidden by default. */ ?>
                     <div class="patcherly-columns-wrap" id="patcherly-columns-wrap">
@@ -4238,9 +4447,6 @@ class Patcherly_Connector_Plugin {
                     </select>
                 </div>
             </div>
-
-            <div class="patcherly-legend-mount" id="patcherly-actions-legend" role="note" aria-label="<?php esc_attr_e('Action icons', 'patcherly'); ?>"></div>
-            <div class="patcherly-legend-mount" id="patcherly-status-legend" role="note" aria-label="<?php esc_attr_e('Status badges', 'patcherly'); ?>"></div>
 
             <!-- Errors behavior handled by assets/js/patcherly-errors.js -->
         </div>
@@ -4565,6 +4771,9 @@ class Patcherly_Connector_Plugin {
         if (!patcherly_oauth_is_paired()) {
             return;
         }
+        if (function_exists('patcherly_oauth_is_refresh_failed') && patcherly_oauth_is_refresh_failed()) {
+            return;
+        }
         $this->maybe_ensure_wp_custom_error_log_path('full');
         $target_id = get_option(self::OPTION_TARGET_ID, '');
         if (!$target_id) return;
@@ -4579,6 +4788,9 @@ class Patcherly_Connector_Plugin {
             $path     = PatcherlyApiPaths::appPath('targets', rawurlencode((string) $target_id), 'log-paths', 'connector');
             $endpoint = $server_url . $path;
             $headers  = $this->sign_request('GET', $path, '', ['Content-Type' => 'application/json']);
+            if (empty($headers['Authorization'])) {
+                return;
+            }
             $resp     = wp_remote_get($endpoint, ['timeout' => 10, 'headers' => $headers]);
 
             if (is_wp_error($resp)) {
@@ -4765,37 +4977,76 @@ class Patcherly_Connector_Plugin {
         return patcherly_enrich_ingest_payload_with_file_context($payload, $log_line, 'log_monitor');
     }
 
-    /** Queue one log-derived error for ingest (retries via Patcherly_QueueManager). */
-    private function enqueue_log_line_for_ingest(string $log_line, string $source_path = ''): void {
+    /**
+     * Queue one log-derived error for ingest (retries via Patcherly_QueueManager).
+     *
+     * @return int Number of queue items written.
+     */
+    private function enqueue_log_line_for_ingest(string $log_line, string $source_path = ''): int {
         if (!function_exists('patcherly_split_log_occurrences')) {
             require_once __DIR__ . '/includes/monitoring/log_occurrence.php';
         }
+        $n = 0;
         foreach (patcherly_split_log_occurrences($log_line) as $occurrence) {
-            $this->enqueue_single_log_line_for_ingest($occurrence, $source_path);
+            if ($this->enqueue_single_log_line_for_ingest($occurrence, $source_path)) {
+                $n++;
+            }
         }
+        return $n;
     }
 
-    /** Enqueue a single logical log occurrence (already split from any bundle). */
-    private function enqueue_single_log_line_for_ingest(string $log_line, string $source_path = ''): void {
+    /**
+     * Enqueue a single logical log occurrence (already split from any bundle).
+     *
+     * @return bool True when a queue item was written.
+     */
+    private function enqueue_single_log_line_for_ingest(string $log_line, string $source_path = ''): bool {
         $log_line = trim($log_line);
         if ($log_line === '') {
-            return;
+            return false;
+        }
+        $skip_reason = null;
+        if (function_exists('patcherly_should_skip_new_error_ingest')
+            && patcherly_should_skip_new_error_ingest($skip_reason)
+        ) {
+            // Silent skip — poll still advances offsets; avoid per-line log spam.
+            unset($skip_reason);
+            return false;
         }
         if (function_exists('patcherly_should_skip_log_line_for_ingest') && patcherly_should_skip_log_line_for_ingest($log_line)) {
-            return;
+            return false;
         }
-        $file_path = $this->extract_file_path($log_line);
+        // Dual monitoring gate: drop if throw OR patch-candidate matches exclude_paths
+        // (self-floor / tenant noise). Candidate alone must not bypass a self throw.
+        if (!function_exists('patcherly_extract_source_location')) {
+            $helper = __DIR__ . '/includes/monitoring/path_extract.php';
+            if (is_readable($helper)) {
+                require_once $helper;
+            }
+        }
+        $throw_path = null;
+        $cand_path = null;
+        if (function_exists('patcherly_extract_source_location')) {
+            [$throw_path] = patcherly_extract_source_location($log_line);
+        }
+        if (function_exists('patcherly_extract_patch_candidate_location')) {
+            [$cand_path] = patcherly_extract_patch_candidate_location($log_line);
+        }
+        $file_path = $cand_path ?: $throw_path ?: $this->extract_file_path($log_line);
         if (!$file_path) {
-            return; // Not ingestable - no file to back up or patch
+            return false; // Not ingestable - no file to back up or patch
         }
-        if ($this->is_path_excluded($file_path)) {
-            return;
+        if (($throw_path && $this->is_path_excluded((string) $throw_path))
+            || ($cand_path && $this->is_path_excluded((string) $cand_path))
+            || (!$throw_path && !$cand_path && $this->is_path_excluded($file_path))) {
+            return false;
         }
         $payload = $this->build_error_ingest_payload($log_line, $source_path);
         if ($payload === null) {
-            return;
+            return false;
         }
         $this->queueManager->enqueue($payload);
+        return true;
     }
 
     /**
@@ -4809,13 +5060,12 @@ class Patcherly_Connector_Plugin {
 
     /**
      * WP-Cron: tail server-configured log paths and ingest new error events.
+     *
+     * Standby / update-quiet do not early-return here — offsets still advance so
+     * temporary silence does not flood-ingest when silence ends. Enqueue is gated
+     * in enqueue_single_log_line_for_ingest via patcherly_should_skip_new_error_ingest.
      */
     public function poll_monitored_log_paths(): void {
-        if (function_exists('patcherly_protection_mode_is_standby') && patcherly_protection_mode_is_standby()) {
-            patcherly_debug_log('Patcherly: site silence standby active (protection mode or Pause); skipping log poll ingest.');
-            $this->maybe_process_rolling_back_errors('log_poll', null, true);
-            return;
-        }
         if (!patcherly_oauth_is_paired()) {
             return;
         }
@@ -4844,14 +5094,11 @@ class Patcherly_Connector_Plugin {
             $key = $rel_path;
             $is_new_path = !array_key_exists($key, $offsets);
             $offset = $offsets[$key] ?? 0;
-            if ($is_new_path && is_readable($abs)) {
+            if ($is_new_path) {
+                // First time we see this path: start at EOF. Errors already in the
+                // file go to the one-time history summary, not the error list.
                 clearstatcache(true, $abs);
-                $size = (int) @filesize($abs);
-                if ($size > 0) {
-                    // First time we see this path - scan the tail so a recent error
-                    // is not missed because we jumped straight to EOF.
-                    $offset = max(0, $size - (64 * 1024));
-                }
+                $offset = max(0, (int) @filesize($abs));
             }
             $prior_since = isset($carry[$key]) ? (float) $carry[$key] : null;
             $result = $this->tail_log_file_events($abs, $offset, $prior_since);
@@ -4862,8 +5109,7 @@ class Patcherly_Connector_Plugin {
                 unset($carry[$key]);
             }
             foreach ($result['events'] as $event) {
-                $this->enqueue_log_line_for_ingest($event, $key);
-                $enqueued++;
+                $enqueued += $this->enqueue_log_line_for_ingest($event, $key);
             }
         }
         $this->save_log_offsets($offsets);
@@ -4871,6 +5117,7 @@ class Patcherly_Connector_Plugin {
             patcherly_write_log_carry($carry);
         }
         patcherly_write_coord(['owner' => 'main', 'last_log_poll_at' => time()]);
+        $this->maybe_send_history_summary($paths);
         if ($enqueued > 0) {
             $this->queueManager->drainQueue(function ($payload) {
                 $server_url = self::get_configured_server_url();
@@ -4916,6 +5163,90 @@ class Patcherly_Connector_Plugin {
         }
         $this->maybe_process_rolling_back_errors('log_poll', null, true);
         $this->maybe_reconcile_applying_test_results();
+    }
+
+    /**
+     * One-time log history summary for the dashboard first-run setup.
+     *
+     * Asks the API whether to scan (the user may have turned it off while
+     * connecting), reads the end of each monitored log, groups the error lines
+     * of the last days locally (sanitized) and sends one summary. Done once per
+     * paired site; an API without the route (404) also counts as done.
+     *
+     * @param string[] $paths Monitored log paths (as configured, relative or absolute).
+     */
+    private function maybe_send_history_summary(array $paths): void {
+        $target_id  = (string) get_option(self::OPTION_TARGET_ID, '');
+        $server_url = self::get_configured_server_url();
+        if ($target_id === '' || !$server_url || get_option(self::OPTION_HISTORY_SCAN_TARGET, '') === $target_id) {
+            return;
+        }
+        $done = static function () use ($target_id): void {
+            update_option(self::OPTION_HISTORY_SCAN_TARGET, $target_id, false);
+        };
+        $base = PatcherlyApiPaths::appPath('targets', rawurlencode($target_id), 'history-summary');
+
+        $req_path = $base . '/request';
+        $headers  = $this->sign_request('GET', $req_path, '', ['Content-Type' => 'application/json']);
+        if (empty($headers['Authorization'])) {
+            return;
+        }
+        $resp = wp_remote_get($server_url . $req_path, ['timeout' => 10, 'headers' => $headers]);
+        if (is_wp_error($resp)) {
+            return;
+        }
+        $code = (int) wp_remote_retrieve_response_code($resp);
+        if ($code === 404) {
+            $done();
+            return;
+        }
+        $req = $code === 200 ? json_decode((string) wp_remote_retrieve_body($resp), true) : null;
+        if (!is_array($req)) {
+            return;
+        }
+        if (empty($req['scan'])) {
+            $done();
+            return;
+        }
+
+        if (!function_exists('patcherly_history_group_events')) {
+            require_once __DIR__ . '/includes/monitoring/history_summary.php';
+        }
+        if (!function_exists('patcherly_sanitize_log_line_for_ingest')) {
+            require_once __DIR__ . '/includes/security/sanitizer.php';
+        }
+        $window_days = max(1, (int) ($req['window_days'] ?? 30));
+        $readable    = [];
+        foreach ($paths as $rel_path) {
+            $abs = is_string($rel_path) && $rel_path !== '' ? $this->resolve_log_absolute_path($rel_path) : null;
+            if ($abs && is_readable($abs)) {
+                $readable[$abs] = true;
+            }
+        }
+        $budget = $readable ? intdiv(max(1, (int) ($req['max_bytes'] ?? 2097152)), count($readable)) : 0;
+        $events = [];
+        foreach (array_keys($readable) as $abs) {
+            foreach (patcherly_history_read_events($abs, $budget) as $event) {
+                $events[] = patcherly_sanitize_log_line_for_ingest($event);
+            }
+        }
+        $groups = patcherly_history_group_events($events, time() - $window_days * DAY_IN_SECONDS, (int) ($req['max_groups'] ?? 200));
+        $woo    = class_exists('WooCommerce')
+            ? ['active' => true, 'currency' => function_exists('get_woocommerce_currency') ? (string) get_woocommerce_currency() : null]
+            : ['active' => false];
+        $body = wp_json_encode(['window_days' => $window_days, 'groups' => $groups, 'woocommerce' => $woo]);
+        if (!is_string($body)) {
+            return;
+        }
+        $headers = $this->sign_request('POST', $base, $body, ['Content-Type' => 'application/json']);
+        $resp    = wp_remote_post($server_url . $base, ['timeout' => 15, 'headers' => $headers, 'body' => $body]);
+        if (is_wp_error($resp)) {
+            return;
+        }
+        $code = (int) wp_remote_retrieve_response_code($resp);
+        if (($code >= 200 && $code < 300) || $code === 404 || $code === 409) {
+            $done();
+        }
     }
 
     /**
@@ -5908,6 +6239,42 @@ class Patcherly_Connector_Plugin {
     }
 
     /**
+     * Arm update-window ingest quiet before package install (filter must return $response).
+     *
+     * @param bool|\WP_Error $response
+     * @param array<string,mixed> $hook_extra
+     * @return bool|\WP_Error
+     */
+    public function maybe_mark_wp_update_quiet_pre_install($response, $hook_extra) {
+        if (is_array($hook_extra)
+            && function_exists('patcherly_wp_update_should_mark_from_hook_extra')
+            && patcherly_wp_update_should_mark_from_hook_extra($hook_extra)
+            && function_exists('patcherly_wp_update_mark_quiet')
+        ) {
+            patcherly_wp_update_mark_quiet();
+        }
+        return $response;
+    }
+
+    /**
+     * Refresh update-window ingest quiet after upgrader complete (any plugin/theme/core update).
+     *
+     * @param \WP_Upgrader $upgrader
+     * @param array<string,mixed> $options
+     */
+    public function maybe_mark_wp_update_quiet_complete($upgrader, $options): void {
+        unset($upgrader);
+        if (!is_array($options)
+            || !function_exists('patcherly_wp_update_should_mark_from_hook_extra')
+            || !patcherly_wp_update_should_mark_from_hook_extra($options)
+            || !function_exists('patcherly_wp_update_mark_quiet')
+        ) {
+            return;
+        }
+        patcherly_wp_update_mark_quiet();
+    }
+
+    /**
      * Reset all Patcherly connector options via prefix delete; also drops legacy apr_* options
      * so a stale migration row can't repopulate them. Redirects with patcherly_reset=1.
      */
@@ -6204,10 +6571,16 @@ class Patcherly_Connector_Plugin {
                 true  // verify
             );
             if (is_wp_error($backupResult)) {
+                $backup_msg = $backupResult->get_error_message();
                 return [
                     'success' => false,
-                    'message' => 'Failed to create backup: ' . $backupResult->get_error_message(),
-                    'backup_metadata' => null
+                    'message' => 'Failed to create backup: ' . $backup_msg,
+                    'backup_metadata' => null,
+                    // System-side pre-apply snapshot fail — not patch quality.
+                    'partial_application_failure' => [
+                        'failure_point' => 'backup',
+                        'failure_reason' => $backup_msg,
+                    ],
                 ];
             }
             $backupMetadata = $backupResult;
@@ -6760,6 +7133,9 @@ class Patcherly_Connector_Plugin {
         if (!empty($apply_result['reason'])) {
             $apply_payload['reason'] = $apply_result['reason'];
         }
+        if (!empty($apply_result['partial_application_failure']) && is_array($apply_result['partial_application_failure'])) {
+            $apply_payload['partial_application_failure'] = $apply_result['partial_application_failure'];
+        }
         $report = $this->post_connector_apply_result($error_id, $apply_payload);
         $apply_result_reported = !empty($report['reported']);
         if ($success && $apply_result_reported) {
@@ -7130,10 +7506,87 @@ class Patcherly_Connector_Plugin {
                     $prefetched = is_array($decoded['pending_rollbacks']) ? $decoded['pending_rollbacks'] : [];
                 }
                 $this->maybe_process_rolling_back_errors('heartbeat', $prefetched);
+                if (is_array($decoded) && !empty($decoded['log_readiness_pending']) && $target_id) {
+                    $this->maybe_report_log_readiness((string) $target_id, $server_url);
+                }
             }
         } catch (\Throwable $e) {
             patcherly_debug_log('[patcherly] heartbeat raised: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Readiness-only ~64KiB sample → report. Separate from first-seen ingest enqueue.
+     */
+    private function maybe_report_log_readiness(string $target_id, string $server_url): void {
+        $paths = $this->get_log_paths();
+        if (!is_array($paths) || !$paths) {
+            $paths = [];
+        }
+        $sample_path = null;
+        $events = [];
+        foreach ($paths as $rel_path) {
+            if (!is_string($rel_path) || $rel_path === '') {
+                continue;
+            }
+            try {
+                self::validate_log_path($rel_path);
+            } catch (\Throwable $e) {
+                continue;
+            }
+            $abs = $this->resolve_log_absolute_path($rel_path);
+            if (!$abs || !is_readable($abs)) {
+                continue;
+            }
+            $sample_path = $rel_path;
+            clearstatcache(true, $abs);
+            $size = (int) @filesize($abs);
+            $start = max(0, $size - (64 * 1024));
+            $fh = @fopen($abs, 'rb');
+            if ($fh === false) {
+                continue;
+            }
+            try {
+                if ($start > 0) {
+                    fseek($fh, $start);
+                }
+                $raw = stream_get_contents($fh);
+                $text = is_string($raw) ? $raw : '';
+                $lines = preg_split("/\r\n|\n|\r/", $text) ?: [];
+                $lines = array_values(array_filter($lines, static function ($ln) {
+                    return is_string($ln) && trim($ln) !== '';
+                }));
+                $events = array_slice($lines, -40);
+            } finally {
+                fclose($fh);
+            }
+            break;
+        }
+        $ep_path = PatcherlyApiPaths::appPath(
+            'targets',
+            rawurlencode($target_id),
+            'connector-log-readiness-report'
+        );
+        $payload = [
+            'path' => $sample_path,
+            'events' => $events,
+            'trigger' => 'connector',
+        ];
+        $body = wp_json_encode($payload);
+        if (!is_string($body)) {
+            return;
+        }
+        $headers = $this->sign_request('POST', $ep_path, $body, [
+            'Content-Type' => 'application/json',
+        ]);
+        if (empty($headers['Authorization'])) {
+            return;
+        }
+        wp_remote_post($server_url . $ep_path, [
+            'timeout' => 15,
+            'headers' => $headers,
+            'body' => $body,
+        ]);
     }
 
     /**
@@ -7612,6 +8065,9 @@ class Patcherly_Connector_Plugin {
         }
         if (!empty($apply_result['reason'])) {
             $apply_payload['reason'] = $apply_result['reason'];
+        }
+        if (!empty($apply_result['partial_application_failure']) && is_array($apply_result['partial_application_failure'])) {
+            $apply_payload['partial_application_failure'] = $apply_result['partial_application_failure'];
         }
         $report = $this->post_connector_apply_result($error_id, $apply_payload);
         if ($success && !empty($report['reported'])) {
@@ -8696,10 +9152,19 @@ class Patcherly_Connector_Plugin {
             wp_send_json_error(['error' => __('Invalid nonce', 'patcherly')], 403);
         }
 
-        if (function_exists('patcherly_protection_mode_is_standby') && patcherly_protection_mode_is_standby()) {
-            wp_send_json_success(['processed' => 0, 'protection_mode_standby' => true]);
+        $skip_reason = null;
+        if (function_exists('patcherly_should_skip_new_error_ingest')
+            && patcherly_should_skip_new_error_ingest($skip_reason)
+        ) {
+            wp_send_json_success([
+                'processed' => 0,
+                'ingest_skipped' => true,
+                'skip_reason' => (string) $skip_reason,
+                // Backward-compatible flag when Pause / Protection standby.
+                'protection_mode_standby' => $skip_reason === 'standby',
+            ]);
         }
-        
+
         $processed = $this->queueManager->drainQueue(function($payload) {
             $server_url = self::get_configured_server_url();
 
@@ -9181,8 +9646,65 @@ if (!function_exists('patcherly_connector_strip_rescue_artifacts')) {
     }
 }
 
+if (!function_exists('patcherly_connector_signal_lifecycle_goodbye')) {
+    /**
+     * Best-effort RFC 7009 revoke with trigger=logout + lifecycle stamp.
+     *
+     * Runs before local cron/Rescue teardown so the dashboard flips offline
+     * immediately and Sites can tip "Plugin reported deactivated/uninstalled".
+     * Never throws — deactivate/uninstall must always finish locally.
+     *
+     * @param string $lifecycle deactivated|uninstalled
+     * @param string $plugin_file Absolute path to this plugin's main file.
+     */
+    function patcherly_connector_signal_lifecycle_goodbye(string $lifecycle, string $plugin_file): void {
+        $life = strtolower(trim($lifecycle));
+        if ($life !== 'deactivated' && $life !== 'uninstalled') {
+            return;
+        }
+        try {
+            $oauth_helper = plugin_dir_path($plugin_file) . 'includes/oauth/oauth_client.php';
+            if (is_string($oauth_helper) && file_exists($oauth_helper)) {
+                require_once $oauth_helper;
+            }
+            if (!function_exists('patcherly_oauth_load_bundle')
+                || !function_exists('patcherly_oauth_signal_disconnect_best_effort')) {
+                return;
+            }
+            $bundle = patcherly_oauth_load_bundle();
+            if (!is_array($bundle)) {
+                return;
+            }
+            $api_base = '';
+            if (class_exists('Patcherly') && method_exists('Patcherly', 'get_configured_server_url')) {
+                $api_base = (string) Patcherly::get_configured_server_url();
+            } else {
+                $api_base = rtrim((string) get_option('patcherly_server_url', ''), '/');
+            }
+            if ($api_base === '') {
+                return;
+            }
+            $client_id = function_exists('apply_filters')
+                ? (string) apply_filters('patcherly_oauth_client_id', 'patcherly')
+                : 'patcherly';
+            patcherly_oauth_signal_disconnect_best_effort(
+                $api_base,
+                $client_id,
+                isset($bundle['refresh_token']) ? (string) $bundle['refresh_token'] : null,
+                isset($bundle['access_token']) ? (string) $bundle['access_token'] : null,
+                'logout',
+                $life
+            );
+        } catch (\Throwable $e) {
+            // best effort — never block deactivate/uninstall
+        }
+    }
+}
+
 if (!function_exists('patcherly_connector_deactivate')) {
     function patcherly_connector_deactivate() : void {
+        // Tell the API before clearing cron / wiping local signing helpers.
+        patcherly_connector_signal_lifecycle_goodbye('deactivated', __FILE__);
         patcherly_connector_flush_error_transients();
         // Drop every Patcherly WP-Cron event so a deactivated plugin doesn't
         // fire callbacks into a missing class (and so the daily heartbeat
@@ -9204,6 +9726,8 @@ register_deactivation_hook(__FILE__, 'patcherly_connector_deactivate');
 if (!function_exists('patcherly_connector_uninstall')) {
     function patcherly_connector_uninstall() : void {
         global $wpdb;
+        // Goodbye before option purge so refresh/access tokens are still readable.
+        patcherly_connector_signal_lifecycle_goodbye('uninstalled', __FILE__);
         patcherly_connector_flush_error_transients();
         patcherly_connector_strip_rescue_artifacts(__FILE__);
         // Debug log entries are always purged on uninstall

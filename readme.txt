@@ -4,7 +4,7 @@ Tags: bug-fixing, error-monitoring, patch-management, ai, debug
 Requires at least: 5.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.11.2
+Stable tag: 2.14.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Donate Link: https://github.com/sponsors/Patcherly-Official
@@ -34,13 +34,23 @@ If something's wrong, the auto-checks after a patch rollback things for you inst
 
 Install the plugin, pair your site, and get a full 30-day Pro trial with no credit card. After that, keep the free Personal plan or subscribe. See [pricing](https://patcherly.com/pricing).
 
+
+See the Patcherly dashboard in action (and the WordPress plugin dashboard is even easier to use!):
+
+https://youtu.be/-jpXDrkCqes
+
 > Think of it as giving yourself the superpower to fix production bugs safely and instantly, without waiting for someone else to notice or fix it for days, while the outage is costing you customers and reputation, giving you peace of mind back.
+
+What is Patcherly about (feels familiar?):
+
+https://youtu.be/gmdOQ8AWrQI
+
 
 = How it works =
 
 1. **Detection** - Install the plugin, pair your site in 2 minutes, and Patcherly starts monitoring.
 2. **Analysis** - When an error happens, Patcherly analyzes it with full context about your site and proposes a focused fix.
-3. **Patching** - You review and approve. For live apply we back up your files on your server, apply the patch, and run checks (with automatic rollback if needed). On Pro, a site can open a GitHub pull request instead of (or as well as) applying on the site.
+3. **Patching** - You review and approve. For live apply we back up your files on your server, apply the patch, and run checks (with automatic rollback if needed). On any plan, a site can open a GitHub pull request instead of (or as well as) applying on the site.
 
 That's it. Nothing changes without your approval.
 
@@ -107,6 +117,30 @@ Only if your website is not already configured to log errors and only with your 
 
 == Changelog ==
 
+= 2.14.5 =
+* Home only shows the wp-config logging tip when logging is actually missing or unreadable, with a link to the WordPress connector help.
+* Unrelated WordPress admin notices on Home move above the Patcherly header instead of landing inside Monitoring live.
+
+= 2.14.3 =
+* After you connect, the plugin reads the last 30 days of your logs once and sends a short summary for the dashboard's first-run setup. Nothing from it becomes an error in your list.
+* Home shows "What already happened on this site" from that summary: issues, fatal errors, top issues, and the time (and, for WooCommerce stores, the sales) Patcherly would save. It is first-run only and goes away after the first new error (or a week after the scan if the site stays quiet), when the real metrics take over.
+* Recent audit shows refused requests as Access Denied.
+* Rolled-back errors can no longer be hidden.
+* Patches that name a file by its basename resolve through the recent file-content cache.
+* Errors: a Legend button opens a panel that explains the status badges and action icons (they no longer sit under the table).
+* The fix preview says what happened when there is no fix (analysis failed, rolled back, patch failed, hidden) instead of always asking to analyze.
+* When someone clicks Request refresh in the dashboard, the plugin sends fresh site context on its next status check.
+
+= 2.13.0 =
+* Overview shows a notice when WordPress reports a plugin update, with a link to the Plugins upgrade list.
+* Settings Pause site works when the site is already connected (boolean localize fix).
+* Debug wp-config snippet keeps deprecations and notices off-screen and logs PHP fatals only - re-apply the snippet if an older block is still in wp-config.php.
+* Sites with a dead OAuth connection no longer spam debug.log about missing Authorization for custom log registration.
+* Temporary errors during WordPress core, plugin, or theme updates are skipped locally and not sent to Patcherly.
+
+= 2.11.6 =
+* Admin brand header navigates Overview, Errors, and Settings inside the plugin (current page highlighted).
+
 = 2.11.1 =
 * Home shows a live monitoring strip and Loading Workspace info while plan details arrive.
 * Demo Mode CSS/JS load correctly; Demo row-action icons match the Errors page layout.
@@ -120,7 +154,7 @@ Only if your website is not already configured to log errors and only with your 
 * When the logged code no longer matches the live file, analysis stops early and shows a Source changed badge.
 
 = 2.10.3 =
-* Errors can show Awaiting PR merge when a Pro site delivers fixes as a GitHub pull request instead of applying only on the site.
+* Errors can show Awaiting PR merge when a site delivers fixes as a GitHub pull request instead of applying only on the site.
 
 = 2.9.4 =
 * Home Dry-run / Test Mode off buttons only appear while that mode is on for the site.
